@@ -9,7 +9,7 @@ You need Git and the Go version named in `go.mod`. No Docker is needed to run th
 demo:
 
 ```sh
-go run ./cmd/factowatch --demo   # then open http://127.0.0.1:8080/
+go run ./cmd/factowatch --demo   # then open http://127.0.0.1:8090/
 ```
 
 ## Checks

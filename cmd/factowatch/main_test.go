@@ -17,7 +17,7 @@ import (
 )
 
 func TestParseFlags(t *testing.T) {
-	defaults := config{listen: "127.0.0.1:8080", dockerSock: "/var/run/docker.sock", stuckAfter: 45 * time.Minute}
+	defaults := config{listen: "127.0.0.1:8090", dockerSock: "/var/run/docker.sock", stuckAfter: 45 * time.Minute}
 	demo := defaults
 	demo.demo = true
 	tests := []struct {

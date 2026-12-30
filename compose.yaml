@@ -3,7 +3,7 @@ services:
     build: .
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${FACTOWATCH_PORT:-8090}:8080"
     volumes:
       # The socket grants control of the host. factowatch only sends GET requests.
       - /var/run/docker.sock:/var/run/docker.sock

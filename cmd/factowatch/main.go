@@ -62,7 +62,7 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	var cfg config
 	fs := flag.NewFlagSet("factowatch", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.StringVar(&cfg.listen, "listen", "127.0.0.1:8080", "`address` to serve on")
+	fs.StringVar(&cfg.listen, "listen", "127.0.0.1:8090", "`address` to serve on")
 	fs.StringVar(&cfg.dockerSock, "docker-sock", "/var/run/docker.sock", "`path` of the Docker socket")
 	fs.Func("watch", "`name` of a container that is a factory (repeatable)", func(name string) error {
 		cfg.watch = append(cfg.watch, name)
