@@ -6,7 +6,7 @@ Extends `docs/SPEC.md`. Where both speak, this file wins.
 
 ### Factory identity
 `id` is the container name. Routes take this id and resolve it against the detected factories
-only. An unknown id is 404 and no Docker call is made.
+only. An unknown id is 404 and no call targets that container.
 
 ### Detail panel
 Click or Enter on a card opens a side panel (full screen on a phone), closed with Escape. The
@@ -36,9 +36,9 @@ the timeline and the logs.
 - The choice is kept in `localStorage`; reading and writing it may fail and must not break the page.
 
 ### Links
-`PR #N` and `#N` link to `https://github.com/<repo>`. The repository comes from the label
+`PR #N` and `#N` link to `https://github.com/<repo>/issues/N`. The repository comes from the label
 `factowatch.repo`, else from the `starting (repo=R` line. It must match
-`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`.
+`^[A-Za-z0-9_-]+/\.*[A-Za-z0-9_-][A-Za-z0-9._-]*$`. The same rule applies to `factowatch.repo`, `--repo` and `FACTOWATCH_REPOS`.
 
 ## 2. Act (off by default)
 
