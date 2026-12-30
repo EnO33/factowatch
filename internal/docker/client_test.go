@@ -12,6 +12,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/EnO33/factowatch/internal/parser"
 )
 
 // fakeDocker serves h on a unix socket, as the Engine does, and returns a client of it.
@@ -96,7 +99,7 @@ func TestLogs(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			client := fakeDocker(t, func(w http.ResponseWriter, r *http.Request) {
-				if got := r.Method + " " + r.URL.String(); got != "GET /containers/a%2Fb%3F/logs?stderr=1&stdout=1&tail=500" {
+				if got := r.Method + " " + r.URL.String(); got != "GET /containers/a%2Fb%3F/logs?stderr=1&stdout=1&tail=500&timestamps=1" {
 					t.Errorf("request %q", got)
 				}
 				reply(http.StatusOK, tt.contentType, tt.body)(w, r)
@@ -105,10 +108,29 @@ func TestLogs(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("got %q, want %q", got, tt.want)
+			var want []parser.Line
+			for _, text := range tt.want {
+				want = append(want, parser.Line{Text: text})
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("got %+v, want %+v", got, want)
 			}
 		})
+	}
+}
+
+func TestLogTimestamps(t *testing.T) {
+	const stamp = "2026-12-30T10:00:00.000000001Z"
+	at := time.Date(2026, 12, 30, 10, 0, 0, 1, time.UTC)
+	client := fakeDocker(t, reply(http.StatusOK, "application/vnd.docker.raw-stream",
+		stamp+" a b\r\n"+stamp+" \nnot dated\n"))
+	got, err := client.Logs(context.Background(), "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []parser.Line{{At: at, Text: "a b\r"}, {At: at}, {Text: "not dated"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
 

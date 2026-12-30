@@ -2,7 +2,6 @@ package parser
 
 import (
 	"regexp"
-	"strings"
 	"time"
 )
 
@@ -68,50 +67,23 @@ func on(pattern string, read func([]string, time.Time) Status) rule {
 	return rule{regexp.MustCompile(pattern), read}
 }
 
-// Orchestrator folds log lines, oldest first, into the status of the factory.
-// The state is Unknown when no line is recognised.
-func Orchestrator(lines []string) Status {
-	status := Status{State: Unknown}
-	for _, line := range lines {
-		status = apply(status, strings.TrimSuffix(line, "\r"))
-	}
-	return status
-}
-
-// encodes reports whether t can be written as JSON. Not every time can: parsing
-// accepts a zone offset of 24 hours, and adding a pause can pass the year 9999.
-func encodes(t time.Time) bool {
-	_, err := t.MarshalJSON()
-	return err == nil
-}
-
-// apply returns the status after one line. Unrecognised lines change nothing.
-func apply(prev Status, line string) Status {
+// orchestrator reads one line of the orchestrator log, given the state before
+// it. It reports false for a line that changes nothing.
+func orchestrator(line string, prev State) (Status, bool) {
 	parts := orchestratorLine.FindStringSubmatch(line)
 	if parts == nil {
-		return prev
+		return Status{}, false
 	}
 	at, err := time.Parse(time.RFC3339, parts[1])
-	if err != nil || !encodes(at) || (prev.State == Waiting && idleSummary.MatchString(parts[2])) {
-		return prev
+	if err != nil || !encodes(at) || (prev == Waiting && idleSummary.MatchString(parts[2])) {
+		return Status{}, false
 	}
 	for _, r := range rules {
-		m := r.message.FindStringSubmatch(parts[2])
-		if m == nil {
-			continue
+		if m := r.message.FindStringSubmatch(parts[2]); m != nil {
+			next := r.read(m, at)
+			next.Since = at
+			return next, true
 		}
-		next := r.read(m, at)
-		next.Since = at
-		if next.State == prev.State && (next.Step == "" || next.Step == prev.Step) {
-			next.Since = prev.Since
-			if next.Step == "" {
-				next.Step = prev.Step
-			}
-		}
-		if next.LastError == "" {
-			next.LastError = prev.LastError
-		}
-		return next
 	}
-	return prev
+	return Status{}, false
 }
