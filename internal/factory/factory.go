@@ -38,7 +38,11 @@ type Watcher struct {
 	Now        func() time.Time
 }
 
-// List returns the factories, in the order of the daemon.
+// attention ranks the states shown first. The others share the rank zero.
+var attention = map[parser.State]int{Stuck: 3, parser.Failed: 2, parser.Waiting: 1}
+
+// List returns the factories: stuck, failed and waiting first, then by name, so
+// that a card only moves when its factory starts or stops needing attention.
 func (w Watcher) List(ctx context.Context) ([]Factory, error) {
 	containers, err := w.Source.Containers(ctx)
 	if err != nil {
@@ -54,6 +58,12 @@ func (w Watcher) List(ctx context.Context) ([]Factory, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	slices.SortFunc(factories, func(a, b Factory) int {
+		return cmp.Or(
+			cmp.Compare(attention[b.State], attention[a.State]),
+			cmp.Compare(a.Name, b.Name),
+			cmp.Compare(a.Container, b.Container))
+	})
 	return factories, nil
 }
 

@@ -9,7 +9,7 @@ See [VISION.md](VISION.md) for the aim and [docs/SPEC.md](docs/SPEC.md) for the 
 - [x] M1 Orchestrator parser
 - [x] M2 Docker client
 - [x] M3 Discovery and state
-- [ ] M4 Page
+- [x] M4 Page
 - [ ] M5 Demo mode
 - [ ] M6 Generic protocol
 - [ ] M7 Packaging
@@ -18,13 +18,16 @@ See [VISION.md](VISION.md) for the aim and [docs/SPEC.md](docs/SPEC.md) for the 
 
 ## What works today
 
-The server lists the factories of the local Docker daemon as JSON. There is no page yet.
+One page shows the factories of the local Docker daemon, a card each: state, step, detail,
+duration and last error. Stuck, failed and waiting factories come first. It refreshes every 5 s
+and follows the light or dark setting of the browser. The same list is available as JSON.
 A container is listed if it has the label `factowatch.enable=true`, is named with `--watch`,
 or its recent logs hold an orchestrator line (see [docs/SPEC.md](docs/SPEC.md)).
 With the Go version named in `go.mod`, and access to the Docker socket:
 
 ```sh
 go run ./cmd/factowatch                             # serves on 127.0.0.1:8080
+# the page: open http://127.0.0.1:8080/ in a browser
 curl http://127.0.0.1:8080/healthz                  # ok
 curl http://127.0.0.1:8080/api/factories            # the factories and their state
 go run ./cmd/factowatch --listen 127.0.0.1:9000     # another address

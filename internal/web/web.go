@@ -4,9 +4,11 @@ package web
 import (
 	"bytes"
 	"context"
+	"embed"
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"strings"
@@ -14,12 +16,20 @@ import (
 	"github.com/EnO33/factowatch/internal/factory"
 )
 
+// static holds the page: it needs nothing from outside the binary.
+//
+//go:embed static
+var static embed.FS
+
 // Lister returns the factories as they are now.
 type Lister func(context.Context) ([]factory.Factory, error)
 
 // Handler routes every request factowatch answers. All routes are read only.
 func Handler(list Lister) http.Handler {
+	// Sub only fails on an invalid path, and this one is a constant.
+	page, _ := fs.Sub(static, "static")
 	mux := http.NewServeMux()
+	mux.Handle("GET /", http.FileServerFS(page))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		// A failed write means the client is gone: there is nobody to tell.
 		_, _ = io.WriteString(w, "ok\n")
@@ -40,7 +50,7 @@ func Handler(list Lister) http.Handler {
 		// A failed write means the client is gone: there is nobody to tell.
 		_, _ = body.WriteTo(w)
 	})
-	return localOnly(mux)
+	return localOnly(hardened(mux))
 }
 
 // localOnly refuses a Host that does not name this machine. Without it a web page
@@ -55,6 +65,16 @@ func localOnly(next http.Handler) http.Handler {
 			http.Error(w, "host is not local", http.StatusForbidden)
 			return
 		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// hardened tells the browser to load and run only what this server sends as a
+// file: markup slipped into the page could not run a script or call elsewhere.
+func hardened(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; base-uri 'none'; frame-ancestors 'none'")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		next.ServeHTTP(w, r)
 	})
 }

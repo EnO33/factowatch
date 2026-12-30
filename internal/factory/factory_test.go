@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -155,3 +156,42 @@ func TestListFailures(t *testing.T) {
 		})
 	}
 }
+
+func TestOrder(t *testing.T) {
+	enabled := map[string]string{"factowatch.enable": "true"}
+	var containers []docker.Container
+	for _, name := range []string{"e-working", "d-waiting", "c-idle", "b-failed", "a-idle", "f-stuck"} {
+		containers = append(containers, docker.Container{ID: name, Name: name, State: "running", Labels: enabled})
+	}
+	line := func(message string) []string { return []string{"2026-12-30T10:00:00Z [orchestrator] " + message} }
+	src := byID{containers, map[string][]string{
+		"e-working": line("→ developer: build"),
+		"d-waiting": line("the factory is waiting for the board: PR #3"),
+		"c-idle":    line("nothing to do"),
+		"b-failed":  line("✗ developer failed (exit 1). Pausing 60s. ..."),
+		"a-idle":    line("nothing to do"),
+		"f-stuck":   {"2026-12-30T08:00:00Z [orchestrator] → developer: build"},
+	}}
+	w := Watcher{Source: src, StuckAfter: time.Hour, Now: func() time.Time { return start }}
+	got, err := w.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, f := range got {
+		names = append(names, f.Name)
+	}
+	want := []string{"f-stuck", "b-failed", "d-waiting", "a-idle", "c-idle", "e-working"}
+	if !slices.Equal(names, want) {
+		t.Errorf("got %v, want %v", names, want)
+	}
+}
+
+// byID is a Source in which each container has its own log.
+type byID struct {
+	containers []docker.Container
+	logs       map[string][]string
+}
+
+func (b byID) Containers(context.Context) ([]docker.Container, error) { return b.containers, nil }
+func (b byID) Logs(_ context.Context, id string) ([]string, error)    { return b.logs[id], nil }
