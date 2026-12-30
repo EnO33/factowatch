@@ -58,7 +58,7 @@ func TestHandler(t *testing.T) {
 			req := httptest.NewRequest(tt.method, tt.path, nil)
 			req.Host = tt.host
 			rec := httptest.NewRecorder()
-			Handler(context.Background(), tt.list, nil, nil).ServeHTTP(rec, req)
+			Handler(context.Background(), false, tt.list, nil, nil).ServeHTTP(rec, req)
 			if rec.Code != tt.status || rec.Body.String() != tt.body {
 				t.Errorf("got %d %q, want %d %q", rec.Code, rec.Body, tt.status, tt.body)
 			}
@@ -80,7 +80,7 @@ func TestNoCORSHeader(t *testing.T) {
 		}
 		return parser.Timeline{}, nil
 	}
-	handler := Handler(context.Background(), list, tailing(saying(nil, parser.Line{Text: "a"})), history)
+	handler := Handler(context.Background(), false, list, tailing(saying(nil, parser.Line{Text: "a"})), history)
 	for _, path := range []string{"/", "/app.js", "/healthz", "/api/factories",
 		"/api/factories/shop/logs", "/api/factories/db/logs",
 		"/api/factories/shop/timeline", "/api/factories/db/timeline"} {
