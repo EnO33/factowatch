@@ -250,3 +250,51 @@ func TestFollowIsLive(t *testing.T) {
 		t.Error("the stream of the daemon stayed open")
 	}
 }
+
+// The history is asked from a time, which the daemon takes in whole seconds.
+func TestHistory(t *testing.T) {
+	tests := []struct {
+		name  string
+		since time.Time
+		want  string
+	}{
+		{"since a time", time.Unix(1700000000, 5e8), "1700000000"},
+		{"before 1970", time.Unix(-5, 0), "0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := fakeDocker(t, func(w http.ResponseWriter, r *http.Request) {
+				want := "GET /containers/aaa/logs?since=" + tt.want + "&tail=10000&stderr=1&stdout=1&timestamps=1"
+				if got := r.Method + " " + r.URL.String(); got != want {
+					t.Errorf("got %s, want %s", got, want)
+				}
+				w.Header().Set("Content-Type", multiplexed)
+				_, _ = io.WriteString(w, frame(1, "2026-12-30T10:00:00Z a\n"))
+			})
+			lines, err := client.History(context.Background(), "aaa", tt.since)
+			if err != nil || len(lines) != 1 || lines[0].Text != "a" {
+				t.Errorf("got %v, %v", lines, err)
+			}
+		})
+	}
+}
+
+func TestHistoryTooLarge(t *testing.T) {
+	var asked []string
+	client := fakeDocker(t, func(w http.ResponseWriter, r *http.Request) {
+		tail := r.URL.Query().Get("tail")
+		asked = append(asked, tail)
+		if tail != "2500" {
+			_, _ = io.WriteString(w, strings.Repeat("x", maxBody+1))
+			return
+		}
+		_, _ = io.WriteString(w, "2026-12-30T10:00:00Z a\n")
+	})
+	lines, err := client.History(context.Background(), "aaa", time.Unix(0, 0))
+	if err != nil || len(lines) != 1 || lines[0].Text != "a" {
+		t.Errorf("got %d lines, %v", len(lines), err)
+	}
+	if want := []string{"10000", "5000", "2500"}; !reflect.DeepEqual(asked, want) {
+		t.Errorf("asked for %v, want %v", asked, want)
+	}
+}

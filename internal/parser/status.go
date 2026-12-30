@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"regexp"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -72,6 +71,8 @@ type event struct {
 	stage    string // the step of the pipeline the line names, if it names one
 	leaves   bool   // the factory is no longer at any step of the pipeline
 	starts   bool   // the factory starts, saying which repository it works on
+	sentBack bool   // a pull request was sent back to the developer
+	noEffect bool   // the run of an agent changed nothing
 }
 
 // Parse folds log lines, oldest first, into the status of the factory. The two
@@ -86,11 +87,7 @@ func Parse(lines []Line) Status {
 	var agents []string        // those outside the known steps, in order of appearance
 	named := map[string]bool{} // the known steps the log has named
 	for _, line := range lines {
-		text := strings.TrimSuffix(line.Text, "\r")
-		next, ok := generic(text, line.At, status.State, step)
-		if !ok {
-			next, ok = orchestrator(text, status.State)
-		}
+		next, ok := read(line, status.State, step)
 		if !ok {
 			continue
 		}

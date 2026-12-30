@@ -96,7 +96,7 @@ func handler(ctx context.Context, cfg config) http.Handler {
 		StuckAfter: cfg.stuckAfter,
 		Now:        time.Now,
 	}
-	return web.Handler(ctx, watcher.List, watcher.Tail)
+	return web.Handler(ctx, watcher.List, watcher.Tail, watcher.Timeline)
 }
 
 func source(cfg config) factory.Source {

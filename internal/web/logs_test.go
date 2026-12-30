@@ -72,7 +72,7 @@ func TestLogStream(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/api/factories/"+tt.path+"/logs", nil)
 			req.Host = tt.host
 			rec := httptest.NewRecorder()
-			Handler(context.Background(), nil, tailing(tt.tail)).ServeHTTP(rec, req)
+			Handler(context.Background(), nil, tailing(tt.tail), nil).ServeHTTP(rec, req)
 			if rec.Code != tt.status || rec.Body.String() != tt.body {
 				t.Errorf("got %d %q, want %d %q", rec.Code, rec.Body, tt.status, tt.body)
 			}
@@ -121,7 +121,7 @@ func TestLogStreamWriteDeadline(t *testing.T) {
 		}
 		return nil
 	}
-	Handler(context.Background(), nil, tailing(between)).ServeHTTP(rec, req)
+	Handler(context.Background(), nil, tailing(between), nil).ServeHTTP(rec, req)
 	// The opening, two lines and the end.
 	if len(rec.allowed) != 4 {
 		t.Fatalf("%d writes", len(rec.allowed))
@@ -151,7 +151,7 @@ func TestLogStreamStaysOpen(t *testing.T) {
 	}
 	shutdown, stop := context.WithCancel(context.Background())
 	defer stop()
-	srv := httptest.NewUnstartedServer(Handler(shutdown, nil, tailing(tail)))
+	srv := httptest.NewUnstartedServer(Handler(shutdown, nil, tailing(tail), nil))
 	const timeout = 100 * time.Millisecond
 	srv.Config.ReadTimeout, srv.Config.WriteTimeout = timeout, timeout
 	srv.Start()

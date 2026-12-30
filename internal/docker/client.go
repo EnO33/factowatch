@@ -92,7 +92,23 @@ func ownName(names []string) string {
 // Logs returns the last 500 log entries of a container as dated lines, oldest
 // first, standard output and error together. A TTY line keeps its carriage return.
 func (c *Client) Logs(ctx context.Context, id string) ([]parser.Line, error) {
-	body, contentType, err := c.get(ctx, logsPath(id, "tail=500"))
+	return c.lines(ctx, id, "tail=500")
+}
+
+// History returns the lines the container logged since a time, in the same way.
+// Only the last 10000 of them, or fewer when those are too large to hold.
+func (c *Client) History(ctx context.Context, id string, since time.Time) ([]parser.Line, error) {
+	for tail := 10000; ; tail /= 2 {
+		// The daemon takes whole seconds (Engine API, ContainerLogs).
+		lines, err := c.lines(ctx, id, fmt.Sprintf("since=%d&tail=%d", max(0, since.Unix()), tail))
+		if tail == 1 || !errors.Is(err, errTooLarge) {
+			return lines, err
+		}
+	}
+}
+
+func (c *Client) lines(ctx context.Context, id, query string) ([]parser.Line, error) {
+	body, contentType, err := c.get(ctx, logsPath(id, query))
 	if err == nil && contentType == multiplexed {
 		body, err = io.ReadAll(&demultiplexer{stream: bytes.NewReader(body)})
 	}

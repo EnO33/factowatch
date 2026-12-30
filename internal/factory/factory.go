@@ -23,6 +23,7 @@ type Source interface {
 	Containers(ctx context.Context) ([]docker.Container, error)
 	Logs(ctx context.Context, id string) ([]parser.Line, error)
 	Follow(ctx context.Context, id string, emit func(parser.Line) error) error
+	History(ctx context.Context, id string, since time.Time) ([]parser.Line, error)
 }
 
 // Tail gives emit the log of one factory, then each new line, until the log
@@ -79,9 +80,38 @@ func (w Watcher) List(ctx context.Context) ([]Factory, error) {
 // Tail returns the log of the factory whose container is name. No other
 // container can be followed.
 func (w Watcher) Tail(ctx context.Context, name string) (Tail, error) {
-	containers, err := w.Source.Containers(ctx)
+	c, err := w.find(ctx, name)
 	if err != nil {
 		return nil, err
+	}
+	return func(ctx context.Context, emit func(parser.Line) error) error {
+		return w.Source.Follow(ctx, c.ID, emit)
+	}, nil
+}
+
+// Timeline returns what the factory whose container is name did since a time.
+func (w Watcher) Timeline(ctx context.Context, name string, since time.Time) (parser.Timeline, error) {
+	c, err := w.find(ctx, name)
+	if err != nil {
+		return parser.Timeline{}, err
+	}
+	lines, err := w.Source.History(ctx, c.ID, since)
+	if err != nil {
+		return parser.Timeline{}, err
+	}
+	// The log does not tell when a container stopped: nothing counts until now.
+	var now time.Time
+	if c.State == "running" {
+		now = w.Now()
+	}
+	return parser.Segments(lines, now), nil
+}
+
+// find returns the container of the factory named name, or ErrUnknown.
+func (w Watcher) find(ctx context.Context, name string) (docker.Container, error) {
+	containers, err := w.Source.Containers(ctx)
+	if err != nil {
+		return docker.Container{}, err
 	}
 	for _, c := range containers {
 		if c.Name != name {
@@ -90,11 +120,9 @@ func (w Watcher) Tail(ctx context.Context, name string) (Tail, error) {
 		if _, ok := w.inspect(ctx, c); !ok {
 			break
 		}
-		return func(ctx context.Context, emit func(parser.Line) error) error {
-			return w.Source.Follow(ctx, c.ID, emit)
-		}, nil
+		return c, nil
 	}
-	return nil, ErrUnknown
+	return docker.Container{}, ErrUnknown
 }
 
 // inspect reads one container and reports whether it is a factory.
