@@ -56,3 +56,20 @@ func TestTimelineRoute(t *testing.T) {
 		})
 	}
 }
+
+// One timeline can take many Docker reads, which stop when the reader leaves.
+func TestTimelineEndsWithRequest(t *testing.T) {
+	var got error
+	history := func(ctx context.Context, _ string, _ time.Time) (parser.Timeline, error) {
+		got = ctx.Err()
+		return parser.Timeline{}, nil
+	}
+	gone, leave := context.WithCancel(context.Background())
+	leave()
+	req := httptest.NewRequestWithContext(gone, http.MethodGet, "/api/factories/shop/timeline", nil)
+	req.Host = "localhost"
+	Handler(context.Background(), nil, nil, history).ServeHTTP(httptest.NewRecorder(), req)
+	if !errors.Is(got, context.Canceled) {
+		t.Errorf("history saw %v, want %v", got, context.Canceled)
+	}
+}

@@ -74,8 +74,16 @@ func TestHandler(t *testing.T) {
 // local Host, cannot read the answer.
 func TestNoCORSHeader(t *testing.T) {
 	list := func(context.Context) ([]factory.Factory, error) { return nil, nil }
-	handler := Handler(context.Background(), list, tailing(saying(nil, parser.Line{Text: "a"})), nil)
-	for _, path := range []string{"/", "/app.js", "/healthz", "/api/factories", "/api/factories/shop/logs", "/api/factories/db/logs"} {
+	history := func(_ context.Context, id string, _ time.Time) (parser.Timeline, error) {
+		if id != "shop" {
+			return parser.Timeline{}, factory.ErrUnknown
+		}
+		return parser.Timeline{}, nil
+	}
+	handler := Handler(context.Background(), list, tailing(saying(nil, parser.Line{Text: "a"})), history)
+	for _, path := range []string{"/", "/app.js", "/healthz", "/api/factories",
+		"/api/factories/shop/logs", "/api/factories/db/logs",
+		"/api/factories/shop/timeline", "/api/factories/db/timeline"} {
 		for _, method := range []string{http.MethodGet, http.MethodOptions} {
 			req := httptest.NewRequest(method, path, nil)
 			req.Host = "localhost"
