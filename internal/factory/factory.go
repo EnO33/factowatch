@@ -53,6 +53,10 @@ var ErrState = errors.New("the container is not in a state for this action")
 // ErrNoForge says that the repository of a factory cannot be acted on.
 var ErrNoForge = errors.New("no GitHub actions for this factory")
 
+// ErrMoved says that a factory no longer names the repository its owner
+// confirmed a halt or a resume for.
+var ErrMoved = errors.New("the repository of this factory is not the one confirmed")
+
 // ErrForge marks a failure that comes from the forge rather than from Docker.
 var ErrForge = errors.New("GitHub request failed")
 
@@ -161,15 +165,17 @@ func (w Watcher) Timeline(ctx context.Context, name string, since time.Time) (pa
 }
 
 // Act does action to the factory whose container is name, and to no other. It
-// returns the display name of the factory, when there is one.
-func (w Watcher) Act(ctx context.Context, name string, action Action) (string, error) {
+// returns the display name of the factory, when there is one. A halt or a resume
+// only writes to repo, the repository the owner confirmed: a log may name another
+// one at any time.
+func (w Watcher) Act(ctx context.Context, name string, action Action, repo string) (string, error) {
 	c, found, err := w.find(ctx, name)
 	if err != nil {
 		return "", err
 	}
 	// A halt is about the repository: the state of the container does not matter.
 	if action == Halt || action == Resume {
-		return found.Name, w.halt(ctx, found, action)
+		return found.Name, w.halt(ctx, found, action, repo)
 	}
 	if !slices.Contains(applicable[c.State], action) {
 		return found.Name, ErrState
@@ -202,9 +208,12 @@ func (w Watcher) Halted(ctx context.Context, name string) (bool, error) {
 }
 
 // halt opens a halt issue unless one is open, or closes every open one.
-func (w Watcher) halt(ctx context.Context, f Factory, action Action) error {
+func (w Watcher) halt(ctx context.Context, f Factory, action Action, confirmed string) error {
 	if !f.Halt {
 		return ErrNoForge
+	}
+	if confirmed != f.Repo {
+		return ErrMoved
 	}
 	open, err := w.Forge.HaltIssues(ctx, f.Repo)
 	switch {

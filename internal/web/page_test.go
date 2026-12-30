@@ -399,12 +399,12 @@ func TestPanelRunsActions(t *testing.T) {
 		t.Errorf("Cancel is not the default button: %q", ask)
 	}
 	tests := []struct{ path, holds string }{
-		{"/", `<section id="actions" aria-labelledby="actions-title" hidden>`},
+		{"/", `<section id="actions" aria-label="Actions" hidden>`},
 		{"/", `<ol id="audit"`},
 		// No token, no action: factowatch runs without --allow-actions.
 		{"/app.js", `document.querySelector('meta[name="factowatch-token"]')?.content`},
 		{"/app.js", "actions.hidden = !token || !factory;"},
-		{"/app.js", "button.hidden = !factory.actions?.includes(button.dataset.action);"},
+		{"/app.js", "button.hidden = !offered.includes(button.dataset.action);"},
 		// Only the answer of the confirmation runs an action.
 		{"/app.js", "ask.returnValue = '';"},
 		{"/app.js", "if (ask.returnValue === 'go') run(asked);"},

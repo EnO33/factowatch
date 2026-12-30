@@ -18,7 +18,12 @@ var tokenTag = regexp.MustCompile(`<meta name="factowatch-token" content="([^"]*
 
 // call sends one request to handler, for localhost unless header names a Host.
 func call(handler http.Handler, method, path string, header map[string]string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, path, strings.NewReader("{}"))
+	return send(handler, method, path, "{}", header)
+}
+
+// send is call with a body of its own.
+func send(handler http.Handler, method, path, body string, header map[string]string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Host = "localhost:8090"
 	for name, value := range header {
 		if name == "Host" {
@@ -35,7 +40,7 @@ func call(handler http.Handler, method, path string, header map[string]string) *
 // acting is a handler with actions allowed, and the token its page holds.
 func acting(t *testing.T) (http.Handler, string) {
 	t.Helper()
-	return actingAs(t, func(context.Context, string, factory.Action) (string, error) { return "alpha", nil })
+	return actingAs(t, func(context.Context, string, factory.Action, string) (string, error) { return "alpha", nil })
 }
 
 // actingAs is the same, the actions being run by act.

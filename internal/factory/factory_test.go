@@ -389,7 +389,7 @@ func TestAct(t *testing.T) {
 		for _, action := range []Action{Pause, Unpause, Restart, Stop, Start, "kill", ""} {
 			var calls []string
 			w := Watcher{Source: acted{state: state, calls: &calls}}
-			name, err := w.Act(context.Background(), "alpha", action)
+			name, err := w.Act(context.Background(), "alpha", action, "")
 			want, wantErr := []string(nil), ErrState
 			if slices.Contains(allowed, action) {
 				want, wantErr = []string{string(action) + " 1"}, nil
@@ -402,7 +402,7 @@ func TestAct(t *testing.T) {
 	for _, id := range []string{"database", "1", "nobody"} {
 		var calls []string
 		w := Watcher{Source: acted{state: "running", calls: &calls}}
-		if _, err := w.Act(context.Background(), id, Stop); !errors.Is(err, ErrUnknown) || calls != nil {
+		if _, err := w.Act(context.Background(), id, Stop, ""); !errors.Is(err, ErrUnknown) || calls != nil {
 			t.Errorf("%s: %v, calls %q", id, err, calls)
 		}
 	}

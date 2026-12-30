@@ -26,7 +26,7 @@ func recent(t *testing.T, handler http.Handler) ([]entry, string) {
 // The page gets what it is told of a failure, not what is only logged.
 func TestAuditRoute(t *testing.T) {
 	audited(t)
-	handler, token := actingAs(t, func(_ context.Context, id string, _ factory.Action) (string, error) {
+	handler, token := actingAs(t, func(_ context.Context, id string, _ factory.Action, _ string) (string, error) {
 		if id == "broken" {
 			return "Broken", errors.New("dial /secret.sock")
 		}

@@ -21,8 +21,16 @@
     <form method="dialog"><button>Close</button></form>
     <p id="panel-notice" role="status"></p>
     <div id="panel-body"></div>
-    <section id="actions" aria-labelledby="actions-title" hidden>
-      <h3 id="actions-title">Container</h3>
+    <section id="actions" aria-label="Actions" hidden>
+      <div id="halting" hidden>
+        <h3>Factory</h3>
+        <p id="halt-state" role="status" tabindex="-1"></p>
+        <p class="buttons">
+          <button type="button" data-action="halt" hidden>Pause factory</button>
+          <button type="button" data-action="resume" hidden>Resume factory</button>
+        </p>
+      </div>
+      <h3>Container</h3>
       <p class="buttons">
         <button type="button" data-action="pause" hidden>Pause</button>
         <button type="button" data-action="unpause" hidden>Unpause</button>

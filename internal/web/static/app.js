@@ -339,8 +339,8 @@ async function showTimeline(factory) {
   }
 }
 
-// The actions on the container. The token is in the page only when factowatch
-// allows them.
+// The actions on the factory and its container. The token is in the page only
+// when factowatch allows them.
 const token = document.querySelector('meta[name="factowatch-token"]')?.content;
 const actions = document.getElementById('actions');
 const buttons = [...actions.querySelectorAll('button')];
@@ -348,7 +348,10 @@ const ask = document.getElementById('ask');
 const go = document.getElementById('ask-go');
 const dangerous = ['restart', 'stop'];
 const busy = ['working', 'checking', 'stuck'];
+const finishes = 'The factory finishes its current step, then stops taking work.';
 const consequences = {
+  halt: `Opens a factory:halt issue in {repo}. ${finishes}`,
+  resume: `Closes the open factory:halt issues of {repo}: the factory may take work at once.`,
   pause: 'Freezes the container until it is unpaused. An agent under way stops moving, and its network calls may time out.',
   unpause: 'The processes of the container go on from where they were.',
   restart: 'Stops the container, then starts it again.',
@@ -359,6 +362,14 @@ const underway = new Set(); // the factories with an action under way
 const outcomes = new Map(); // what became of the last action on each factory
 let asked = null; // the action awaiting its confirmation
 let auditing = false;
+const halting = ['halt', 'resume'];
+// Whether each factory is halted, as last read for the repository it then named.
+// Asked of GitHub, which counts the requests: not at every refresh.
+const halts = new Map();
+
+function haltKey(id, repo) {
+  return `${id} ${repo}`;
+}
 
 for (const button of buttons) {
   button.classList.toggle('danger', dangerous.includes(button.dataset.action));
@@ -370,15 +381,60 @@ function showActions(factory) {
   if (actions.hidden) return;
   const id = factory.container;
   const held = buttons.includes(document.activeElement) ? document.activeElement : null;
+  const offered = [...(factory.actions ?? [])];
+  const halt = factory.halt ? halts.get(haltKey(id, factory.repo)) : undefined;
+  if (halt?.halted !== undefined) offered.push(halt.halted ? 'resume' : 'halt');
+  document.getElementById('halting').hidden = !factory.halt;
+  document.getElementById('halt-state').textContent = haltNews(halt);
   for (const button of buttons) {
-    button.hidden = !factory.actions?.includes(button.dataset.action);
+    button.hidden = !offered.includes(button.dataset.action);
     // Not disabled: that would take the focus away.
     button.setAttribute('aria-disabled', underway.has(id));
   }
   // The focus does not get lost with a button that no longer applies.
-  if (held?.hidden) buttons.find((button) => !button.hidden)?.focus({ preventScroll: true });
+  // One of the factory never goes to one of the container: while there is no
+  // other, it waits on the sentence that says why.
+  if (held?.hidden) {
+    const own = document.getElementById('halting');
+    const group = factory.halt && own.contains(held) ? own : actions;
+    const next = [...group.querySelectorAll('button')].find((button) => !button.hidden);
+    (next ?? document.getElementById('halt-state')).focus({ preventScroll: true });
+  }
   document.getElementById('action-notice').textContent = outcomes.get(id) ?? '';
   showAudit();
+  if (factory.halt) readHalt(id, factory.repo);
+}
+
+function haltNews(halt) {
+  if (halt?.error) return `Cannot read whether the factory is paused: ${halt.error}`;
+  if (halt?.halted === undefined) return 'Reading';
+  return halt.halted ? `Paused: a factory:halt issue is open. ${finishes}` : 'Not paused.';
+}
+
+// The sentence of a refusal, with its status.
+async function refusal(response) {
+  return `${(await response.text()).trim()} (status ${response.status})`;
+}
+
+// Asks whether the factory is halted, unless that was read in the last 30 s.
+async function readHalt(id, repo) {
+  const key = haltKey(id, repo);
+  const known = halts.get(key);
+  if (known?.asking || Date.now() - known?.at < 30000) return;
+  const read = { ...known, asking: true };
+  halts.set(key, read);
+  try {
+    const response = await fetch(`api/factories/${encodeURIComponent(id)}/halt`, { signal: AbortSignal.timeout(30000) });
+    if (!response.ok) throw new Error(await refusal(response));
+    Object.assign(read, { halted: (await response.json()).halted, error: '' });
+  } catch (error) {
+    Object.assign(read, { halted: undefined, error: error.message });
+  }
+  Object.assign(read, { asking: false, at: Date.now() });
+  // An action run in the meantime knows better, and the panel may show another.
+  if (halts.get(key) !== read || !panel.open || panel.dataset.factory !== id) return;
+  const factory = factories.find((one) => one.container === id);
+  if (factory) showActions(factory);
 }
 
 // The warning follows the state: it may change while the question is open.
@@ -396,9 +452,10 @@ actions.addEventListener('click', (event) => {
   const id = panel.dataset.factory;
   const factory = factories.find((one) => one.container === id);
   if (!factory) return;
-  asked = { id, action: button.dataset.action, verb: button.textContent };
+  // The repository named in the question is the one sent with the answer.
+  asked = { id, action: button.dataset.action, verb: button.textContent, repo: factory.repo };
   document.getElementById('ask-title').textContent = `${asked.verb} ${factory.name}?`;
-  document.getElementById('ask-text').textContent = consequences[asked.action];
+  document.getElementById('ask-text').textContent = consequences[asked.action].replace('{repo}', asked.repo);
   go.textContent = asked.verb;
   go.classList.toggle('danger', dangerous.includes(asked.action));
   warn();
@@ -410,7 +467,7 @@ ask.addEventListener('close', () => {
   if (ask.returnValue === 'go') run(asked);
 });
 
-async function run({ id, action, verb }) {
+async function run({ id, action, verb, repo }) {
   if (underway.has(id)) return;
   underway.add(id);
   outcomes.set(id, `${verb}: under way`);
@@ -419,19 +476,22 @@ async function run({ id, action, verb }) {
     const response = await fetch(`api/factories/${encodeURIComponent(id)}/actions/${action}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-FactoWatch-Token': token },
-      body: '{}',
+      body: JSON.stringify({ repo }),
       signal: AbortSignal.timeout(150000), // an action has 2 minutes
     });
     if (!response.ok) {
       // A token from before a restart of factowatch is refused.
       const hint = response.status === 403 ? '. Reload the page' : '';
-      throw new Error(`${(await response.text()).trim()} (status ${response.status})${hint}`);
+      throw new Error(`${await refusal(response)}${hint}`);
     }
     outcomes.set(id, `${verb}: done`);
+    if (halting.includes(action)) halts.set(haltKey(id, repo), { halted: action === 'halt', at: Date.now() });
     // A new run has a new log to follow.
     if (stream?.id === id && (action === 'start' || action === 'restart')) unfollow();
   } catch (error) {
     outcomes.set(id, `${verb} failed: ${error.message}`);
+    // It may have done part of its work: the state is read again.
+    if (halting.includes(action)) halts.set(haltKey(id, repo), { ...halts.get(haltKey(id, repo)), asking: false, at: 0 });
   }
   underway.delete(id);
   soon();
@@ -446,7 +506,8 @@ async function showAudit() {
     if (!response.ok) throw new Error(await response.text());
     const lines = await response.json();
     update(document.getElementById('audit'), lines.map((line) => element('li', '',
-      `${moment(line.at)}, ${line.action} ${line.factory || line.target}: ${line.result}`)));
+      `${moment(line.at)}, ${line.action} ${line.factory || line.target}${
+        line.factory && halting.includes(line.action) ? ` (${line.target})` : ''}: ${line.result}`)));
     notice.textContent = lines.length ? '' : 'No action yet.';
   } catch (error) {
     notice.textContent = `Cannot read the recent actions: ${error.message}`;
