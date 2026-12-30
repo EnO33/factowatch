@@ -101,23 +101,44 @@ func TestFavicons(t *testing.T) {
 	}
 }
 
-// No script runs here, so this reads the source: every state is counted, and the
-// title and the icon follow the stuck and failed factories.
+// No script runs here, so this reads the source: the states are counted in the
+// order of the spec, and the title and the icon follow the stuck and failed
+// factories.
 func TestPageSummarisesTheStates(t *testing.T) {
 	script := get(t, "localhost", "/app.js").Body.String()
-	states := []parser.State{factory.Stuck, parser.Failed, parser.Waiting, factory.Down,
+	order := []parser.State{factory.Stuck, parser.Failed, parser.Waiting, factory.Down,
 		parser.Paused, parser.Working, parser.Checking, parser.Idle, parser.Unknown}
-	for _, state := range states {
-		if !strings.Contains(script, "'"+string(state)+"'") {
-			t.Errorf("app.js does not count %s", state)
-		}
+	quoted := make([]string, len(order))
+	for i, state := range order {
+		quoted[i] = "'" + string(state) + "'"
 	}
-	for _, part := range []string{"document.title", "'alert.svg'", "'ok.svg'", "'unknown.svg'", "'summary'"} {
+	for _, part := range []string{
+		"const states = [" + strings.Join(quoted, ", ") + "];",
+		"const present = states.filter(count);",
+		"const alerts = present.filter((state) => state === 'stuck' || state === 'failed');",
+		"alerts.length ? 'alert.svg' : 'ok.svg'",
+		"summarise(factories);",
+		"tab('no answer', 'unknown.svg');",
+		"document.title",
+	} {
 		if !strings.Contains(script, part) {
 			t.Errorf("app.js does not hold %q", part)
 		}
 	}
 	if page := get(t, "localhost", "/").Body.String(); !strings.Contains(page, `id="summary"`) {
 		t.Error("the page has no summary")
+	}
+}
+
+// Read from two metres, on a phone too: what the summary counts is as large as
+// the state of a card, on every screen.
+func TestSummaryIsAsLargeAsTheCardState(t *testing.T) {
+	style := get(t, "localhost", "/style.css").Body.String()
+	if rule := "#summary, .state { font-size: 2rem; }"; !strings.Contains(style, rule) {
+		t.Errorf("style.css does not hold %q", rule)
+	}
+	// A second size further down would win over the shared one.
+	if found := regexp.MustCompile(`(#summary|\.state) \{[^}]*font(-size)?:`).FindAllString(style, -1); len(found) != 1 {
+		t.Errorf("sizes set for the summary or the state: %q", found)
 	}
 }
