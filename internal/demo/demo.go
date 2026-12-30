@@ -31,6 +31,7 @@ func after(last ...line) []line {
 		{5 * time.Hour, "→ developer: implement the next roadmap item"},
 		{4 * time.Hour, "→ reviewer: review PR #6"},
 		{3 * time.Hour, "→ security: review PR #6"},
+		{160 * time.Minute, "⚠ security had no effect on PR #6: no verdict posted"},
 		{150 * time.Minute, "gates on PR #6 (0f9e8d7)"},
 		{140 * time.Minute, "✓ PR #6 merged"},
 	}, last...)

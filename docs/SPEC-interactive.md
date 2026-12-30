@@ -16,10 +16,13 @@ the timeline and the logs.
 ### Logs
 - `GET /api/factories/{id}/logs` streams with Server-Sent Events: the last 200 lines, then follow.
 - Source: the Docker logs endpoint with `follow=1&timestamps=1`. Both stream formats.
-- A message is `{"at":"<RFC3339>","text":"..."}`, `at` left out when the line has no time. The
+- A message is `{"at":"<RFC3339>","text":"...","level":"..."}`, `at` left out when the line has no
+  time. `level` is `error` (an orchestrator `✗`, a generic `failed`), `warning` (an orchestrator
+  `⚠`) or `step` (any other line a parser reads), and is left out for the rest. The
   event `end` says that the log is over, `broken` that it cannot be read further: the reader
   closes the stream on both. A line longer than 1 MiB breaks it.
-- Lines of level error and warning (`✗`, `⚠`) are highlighted. Filters: all, steps, problems.
+- Lines of level error and warning (`✗`, `⚠`) are highlighted. Filters: all, steps (every line with a
+  level), problems (errors and warnings).
 - Auto scroll stops when the user scrolls up, with a button to resume.
 - The page keeps 2000 lines at most. Closing the panel closes the Docker stream (tested).
 - ANSI escape sequences are removed. Text is rendered with `textContent`.

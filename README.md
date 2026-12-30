@@ -75,9 +75,12 @@ link to GitHub ([rules](docs/SPEC.md#links)).
 A click on a card, or Enter on its name, opens a panel with that card, at the side or over the whole
 screen of a phone. Escape or the Close button closes it, and the address (`#factory=<container>`)
 reopens it after a reload.
+The panel also follows the log of the factory: errors and warnings stand out, `All`, `Steps` and
+`Problems` filter the lines, scrolling up stops the auto scroll until resumed, and at most 2000
+lines are kept. Closing the panel closes the stream.
 The same list is available as JSON.
 The log of one listed factory can be followed as Server-Sent Events, its last 200 lines then each
-new one, with ANSI escape sequences removed. The page does not show it yet.
+new one, with ANSI escape sequences removed.
 A container is listed if it has the label `factowatch.enable=true`, is named with `--watch`,
 or its recent logs hold a line of the orchestrator or of the generic protocol
 (see [docs/SPEC.md](docs/SPEC.md)).
@@ -137,7 +140,7 @@ as its main process or one it starts. A container that has exited shows as `down
 - [x] M13a Compact cards
 - [x] M13b Default port
 - [x] M15a Log stream
-- [ ] M15b Logs in the panel
+- [x] M15b Logs in the panel
 - [ ] M16 Timeline
 - [ ] M17 Notifications and links
 - [ ] M18 Write protection
