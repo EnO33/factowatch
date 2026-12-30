@@ -127,7 +127,7 @@ func refuse(w http.ResponseWriter, id string, err error) {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
-	log.Printf("factowatch: logs of %q: %v", id, err)
+	log.Printf("factowatch: logs of %q: %q", id, err)
 	http.Error(w, docker.Summary("cannot read the logs", err), http.StatusBadGateway)
 }
 

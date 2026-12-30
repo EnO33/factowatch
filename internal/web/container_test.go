@@ -83,9 +83,12 @@ func TestActionRoute(t *testing.T) {
 func TestOneActionAtATime(t *testing.T) {
 	lines := audited(t)
 	started, release := make(chan string), make(chan struct{})
-	handler, token := actingAs(t, func(_ context.Context, id string, _ factory.Action, _ factory.Confirmed) (string, error) {
-		started <- id
-		<-release
+	handler, token := actingAs(t, func(_ context.Context, id string, action factory.Action, _ factory.Confirmed) (string, error) {
+		// Only restarts wait: a stop that is not refused answers, and fails the test.
+		if action == factory.Restart {
+			started <- id
+			<-release
+		}
 		return id, nil
 	})
 	done := make(chan int)

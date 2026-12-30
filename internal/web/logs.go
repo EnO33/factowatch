@@ -83,7 +83,7 @@ func logStream(shutdown context.Context, open Opener) http.HandlerFunc {
 		}
 		end := "end"
 		if err != nil {
-			log.Printf("factowatch: logs of %q: %v", id, err)
+			log.Printf("factowatch: logs of %q: %q", id, err)
 			end = "broken"
 		}
 		// A failed write means the reader is gone.

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EnO33/factowatch/internal/docker"
 	"github.com/EnO33/factowatch/internal/factory"
 	"github.com/EnO33/factowatch/internal/parser"
 )
@@ -21,6 +22,8 @@ func TestTimelineRoute(t *testing.T) {
 			return parser.Timeline{Segments: []parser.Segment{}, Merged: 1}, nil
 		case "broken":
 			return parser.Timeline{}, errors.New("secret detail")
+		case "refused":
+			return parser.Timeline{}, &docker.StatusError{Code: 500, Message: "secret body"}
 		}
 		return parser.Timeline{}, factory.ErrUnknown
 	}
@@ -38,6 +41,7 @@ func TestTimelineRoute(t *testing.T) {
 		{"not a time", "localhost", "shop/timeline?since=yesterday", 400, "since is not an RFC3339 time\n", time.Time{}},
 		{"unknown factory", "localhost", "db/timeline", 404, "no such factory\n", day},
 		{"cannot look", "localhost", "broken/timeline", 502, "cannot read the logs\n", day},
+		{"daemon refuses", "localhost", "refused/timeline", 502, "cannot read the logs: status 500\n", day},
 		{"rebound name", "evil.example", "shop/timeline", 403, "host is not local\n", time.Time{}},
 	}
 	for _, tt := range tests {
