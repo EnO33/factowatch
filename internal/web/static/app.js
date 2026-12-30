@@ -133,7 +133,15 @@ const log = document.getElementById('log');
 const resume = document.getElementById('resume');
 let stream = null; // the factory followed and its event source
 
-// The list scrolls with the new lines only while the reader is at its end.
+// The list scrolls with the new lines only while the reader is at its end. That
+// is remembered: a resize moves the end away without the reader scrolling.
+let following = true;
+let sized = ''; // the size of the list when it was last settled
+
+function size() {
+  return `${log.clientWidth}x${log.clientHeight}`;
+}
+
 function atBottom() {
   return log.scrollHeight - log.scrollTop - log.clientHeight < 8;
 }
@@ -142,23 +150,41 @@ function toBottom() {
   log.scrollTop = log.scrollHeight;
 }
 
-function offerResume() {
-  resume.hidden = atBottom();
+// Where the reader is says whether to follow, except at a size not settled yet.
+function look() {
+  if (size() === sized) following = atBottom();
+  resume.hidden = following;
 }
 
-log.addEventListener('scroll', offerResume);
+// After a resize: back to the end, or still where the reader was.
+function settle() {
+  sized = size();
+  if (following) toBottom();
+  look();
+}
+
+function followEnd() {
+  following = true;
+  resume.hidden = true;
+  toBottom();
+}
+
+function clear() {
+  log.replaceChildren();
+  followEnd();
+}
+
+log.addEventListener('scroll', look);
+new ResizeObserver(settle).observe(log);
 // A filter changes what there is to scroll: back to the newest lines.
-document.querySelector('#logs fieldset').addEventListener('change', () => {
-  toBottom();
-  offerResume();
-});
+document.querySelector('#logs fieldset').addEventListener('change', followEnd);
 resume.addEventListener('click', () => {
-  toBottom();
+  followEnd();
   log.focus(); // the button goes away
 });
 
 function append({ at, text, level }) {
-  const following = atBottom();
+  look(); // a scroll of the reader may not have sent its event yet
   const line = element('li', '', '');
   if (level) line.dataset.level = level;
   if (at) line.append(element('time', '', new Date(at).toLocaleTimeString()), ' ');
@@ -171,8 +197,7 @@ function append({ at, text, level }) {
 function unfollow() {
   stream?.source.close();
   stream = null;
-  log.replaceChildren();
-  resume.hidden = true;
+  clear();
 }
 
 // Streams the log of the factory id, unless the panel already does.
@@ -185,8 +210,7 @@ function follow(id) {
   stream = { id, source };
   // Each connection starts with the last lines: those of an earlier one would double.
   source.onopen = () => {
-    log.replaceChildren();
-    resume.hidden = true;
+    clear();
     notice.textContent = '';
   };
   source.onmessage = (message) => append(JSON.parse(message.data));
