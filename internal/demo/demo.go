@@ -52,6 +52,7 @@ var fakes = []fake{
 		line{5 * time.Minute, "✗ reviewer failed (exit status 1). Pausing 900s. See the log."})},
 	// This one has no developer nor merge: a step never logged is not shown.
 	{"demo-stuck", "running", []line{
+		{3 * time.Hour, "→ architect: design the change"},
 		{2 * time.Hour, "→ reviewer: review PR #9"},
 		{52 * time.Minute, "→ security-auditor: audit PR #9"}}},
 	{"demo-down", "exited", nil},

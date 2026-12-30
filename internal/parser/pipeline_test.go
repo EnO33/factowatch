@@ -19,6 +19,15 @@ func TestPipeline(t *testing.T) {
 		merged    = "✓ PR #7 merged"
 		all       = "developer reviewer security gates merge"
 	)
+	longest := strings.Repeat("a", 32)
+	// As many unknown agents as a pipeline holds.
+	const crowded = "a1 a2 a3 a4 a5 a6 a7 a8"
+	crowd := func() (lines []string) {
+		for _, name := range strings.Fields(crowded) {
+			lines = append(lines, "→ "+name+": x")
+		}
+		return lines
+	}
 	full := []string{developer, reviewer, security, gates, merged}
 	after := func(line string) []string { return append(slices.Clone(full), line) }
 	tests := []struct {
@@ -44,7 +53,19 @@ func TestPipeline(t *testing.T) {
 		{"a failed agent", []string{"✗ security failed (x). Pausing 60s."}, "security", "security"},
 		{"an agent without effect", []string{"⚠ developer had no effect on PR #7: x"}, "developer", "developer"},
 		{"a refused merge", []string{"✗ merge of PR #7 refused by GitHub"}, "merge", "merge"},
-		{"another agent is not a step", after("→ planner: x"), all, ""},
+		{"an unknown agent comes first", after("→ architect: x"), "architect " + all, "architect"},
+		{"unknown agents in order of appearance", []string{developer, "→ planner: x", "→ architect: x", "→ planner: x"}, "planner architect developer", "planner"},
+		{"a finished unknown agent", []string{"✓ architect (log: x)"}, "architect", "architect"},
+		{"a failed unknown agent", []string{"✗ architect failed (x). Pausing 60s."}, "architect", "architect"},
+		{"an unknown agent without effect", []string{"⚠ architect had no effect on PR #7: x"}, "architect", "architect"},
+		{"markup is not a name", after("→ <img src=x onerror=alert(1)>: x"), all, ""},
+		{"a name with a space is not one", after("⚠ the architect had no effect on PR #7: x"), all, "merge"},
+		{"an upper case name is not one", after("→ Architect: x"), all, ""},
+		{"the longest name", []string{"→ " + longest + ": x"}, longest, longest},
+		{"a name too long", []string{"→ " + longest + "a: x"}, "", ""},
+		{"too many agents", append(crowd(), "→ ninth: x", developer, "→ ninth: x"), crowded + " developer", ""},
+		{"a known agent is not capped", append(crowd(), developer), crowded + " developer", "developer"},
+		{"a capped crowd still moves", append(crowd(), "→ a1: x"), crowded, "a1"},
 		{"blocked stays where it was", []string{reviewer, "✗ PR #7: blocked for the board"}, "reviewer", "reviewer"},
 		{"sent back stays where it was", []string{reviewer, "✗ PR #7 sent back to changes-requested"}, "reviewer", "reviewer"},
 		{"starting", after("starting (repo=o/r, wip=1)"), all, ""},
@@ -62,7 +83,9 @@ func TestPipeline(t *testing.T) {
 		{"generic run ending", []string{`{"state":"working","step":"merge"}`, `{"state":"idle"}`}, "merge", "merge"},
 		{"generic rest", []string{`{"state":"working","step":"merge"}`, `{"state":"idle"}`, `{"state":"idle"}`}, "merge", ""},
 		{"generic pause", []string{`{"state":"working","step":"merge"}`, `{"state":"paused"}`}, "merge", ""},
-		{"generic other step", []string{`{"state":"working","step":"developer"}`, `{"state":"working","step":"deploy"}`}, "developer", ""},
+		{"generic unknown step", []string{`{"state":"working","step":"developer"}`, `{"state":"working","step":"architect"}`}, "architect developer", "architect"},
+		{"generic hostile step", []string{`{"state":"working","step":"developer"}`, `{"state":"working","step":"<b>x</b>"}`}, "developer", ""},
+		{"generic cause of a pause is not an agent", []string{`{"state":"working","step":"developer"}`, `{"state":"paused","step":"quota"}`}, "developer", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
