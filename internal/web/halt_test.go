@@ -49,7 +49,7 @@ func TestHaltState(t *testing.T) {
 func TestHaltActions(t *testing.T) {
 	lines := audited(t)
 	var got []factory.Action
-	handler, token := actingAs(t, func(_ context.Context, id string, action factory.Action, _ string) (string, error) {
+	handler, token := actingAs(t, func(_ context.Context, id string, action factory.Action, _ factory.Confirmed) (string, error) {
 		got = append(got, action)
 		return id, nil
 	})
@@ -90,7 +90,8 @@ func TestHaltSendsTheConfirmedRepository(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			lines := audited(t)
-			handler, token := actingAs(t, func(_ context.Context, _ string, _ factory.Action, repo string) (string, error) {
+			handler, token := actingAs(t, func(_ context.Context, _ string, _ factory.Action, asked factory.Confirmed) (string, error) {
+				repo := asked.Repo
 				if repo != tt.repo {
 					t.Errorf("got repository %q", repo)
 				}

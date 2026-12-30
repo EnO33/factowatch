@@ -40,7 +40,7 @@ func send(handler http.Handler, method, path, body string, header map[string]str
 // acting is a handler with actions allowed, and the token its page holds.
 func acting(t *testing.T) (http.Handler, string) {
 	t.Helper()
-	return actingAs(t, func(context.Context, string, factory.Action, string) (string, error) { return "alpha", nil })
+	return actingAs(t, func(context.Context, string, factory.Action, factory.Confirmed) (string, error) { return "alpha", nil })
 }
 
 // actingAs is the same, the actions being run by act.

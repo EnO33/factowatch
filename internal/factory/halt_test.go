@@ -13,9 +13,10 @@ import (
 
 // forge is a GitHub that holds the open halt issues of one ready repository.
 type forge struct {
-	open []int
-	next int
-	err  error
+	Forge // nil: no pull request is read on this one
+	open  []int
+	next  int
+	err   error
 }
 
 func (*forge) Ready(repo string) bool { return repo == "owner/name" }
@@ -45,7 +46,7 @@ func TestPauseThenResume(t *testing.T) {
 	w := labelled("owner/name", issues)
 	step := func(action Action, open int) {
 		t.Helper()
-		if _, err := w.Act(ctx, "alpha", action, "owner/name"); err != nil {
+		if _, err := w.Act(ctx, "alpha", action, Confirmed{Repo: "owner/name"}); err != nil {
 			t.Fatalf("%s: %v", action, err)
 		}
 		halted, err := w.Halted(ctx, "alpha")
@@ -81,7 +82,7 @@ func TestHaltNeedsARepository(t *testing.T) {
 				return
 			}
 			_, halted := w.Halted(context.Background(), "alpha")
-			_, acted := w.Act(context.Background(), "alpha", Halt, tt.repo)
+			_, acted := w.Act(context.Background(), "alpha", Halt, Confirmed{Repo: tt.repo})
 			if !errors.Is(halted, ErrNoForge) || !errors.Is(acted, ErrNoForge) {
 				t.Errorf("errors %v and %v, want %v", halted, acted, ErrNoForge)
 			}
@@ -93,7 +94,7 @@ func TestForgeFailures(t *testing.T) {
 	broken := errors.New("dial failed")
 	for _, action := range []Action{Halt, Resume} {
 		w := labelled("owner/name", &forge{open: []int{1}, err: broken})
-		_, err := w.Act(context.Background(), "alpha", action, "owner/name")
+		_, err := w.Act(context.Background(), "alpha", action, Confirmed{Repo: "owner/name"})
 		if !errors.Is(err, ErrForge) || !errors.Is(err, broken) || !strings.Contains(err.Error(), "owner/name") {
 			t.Errorf("%s: error %v", action, err)
 		}
@@ -113,7 +114,7 @@ func TestHaltOnlyTheConfirmedRepository(t *testing.T) {
 				issues.open = nil
 			}
 			before := len(issues.open)
-			_, err := labelled("owner/name", issues).Act(context.Background(), "alpha", action, confirmed)
+			_, err := labelled("owner/name", issues).Act(context.Background(), "alpha", action, Confirmed{Repo: confirmed})
 			if !errors.Is(err, ErrMoved) || len(issues.open) != before {
 				t.Errorf("%s confirmed for %q: %v, issues %v", action, confirmed, err, issues.open)
 			}

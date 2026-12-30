@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -94,28 +93,33 @@ func (c *Client) HaltIssues(ctx context.Context, repo string) ([]int, error) {
 // OpenHalt opens the issue that pauses the factory of a repository.
 func (c *Client) OpenHalt(ctx context.Context, repo string) error {
 	var issue struct {
-		Labels []struct {
-			Name string `json:"name"`
-		} `json:"labels"`
+		Labels []label `json:"labels"`
 	}
 	body := map[string]any{"title": "Paused from FactoWatch", "labels": []string{haltLabel}}
 	if err := c.send(ctx, http.MethodPost, repo, "/issues", body, http.StatusCreated, &issue); err != nil {
 		return fmt.Errorf("open a halt issue in %q: %w", repo, err)
 	}
 	// GitHub silently drops the labels of a token that may not set them.
-	for _, label := range issue.Labels {
-		if strings.EqualFold(label.Name, haltLabel) {
-			return nil
-		}
+	if !has(issue.Labels, haltLabel) {
+		return fmt.Errorf("open a halt issue in %q: %w", repo, ErrNoLabel)
 	}
-	return fmt.Errorf("open a halt issue in %q: %w", repo, ErrNoLabel)
+	return nil
+}
+
+type label struct {
+	Name string `json:"name"`
+}
+
+// has says whether name is among the labels. GitHub ignores its case.
+func has(labels []label, name string) bool {
+	return slices.ContainsFunc(labels, func(l label) bool { return strings.EqualFold(l.Name, name) })
 }
 
 // CloseIssue closes one issue of a repository.
 func (c *Client) CloseIssue(ctx context.Context, repo string, number int) error {
 	var issue struct{}
 	body := map[string]string{"state": "closed"}
-	if err := c.send(ctx, http.MethodPatch, repo, "/issues/"+strconv.Itoa(number), body, http.StatusOK, &issue); err != nil {
+	if err := c.send(ctx, http.MethodPatch, repo, issuePath(number), body, http.StatusOK, &issue); err != nil {
 		return fmt.Errorf("close issue %d of %q: %w", number, repo, err)
 	}
 	return nil

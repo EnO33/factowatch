@@ -136,7 +136,7 @@ func handler(ctx context.Context, cfg config) (http.Handler, error) {
 	var act *web.Actions // nil: no write route
 	if cfg.actions {
 		watcher.Forge = forge
-		act = &web.Actions{Do: watcher.Act, Halted: watcher.Halted}
+		act = &web.Actions{Do: watcher.Act, Halted: watcher.Halted, Review: watcher.Review}
 	}
 	return web.Handler(ctx, act, watcher.List, watcher.Tail, watcher.Timeline), nil
 }
