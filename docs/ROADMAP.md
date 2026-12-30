@@ -23,6 +23,8 @@ One item, one PR. Tick the box in the PR that completes it.
 - [x] **M15a Log stream.** SSE route and Docker follow, ANSI sequences removed, demo logs. Done when closing the event stream closes the fake Docker stream in a test.
 - [x] **M15b Logs in the panel.** Filters, highlight, pause on scroll, 2000 lines at most. Done when closing the panel closes the stream.
 - [ ] **M15a Audit step.** Show `security-auditor` as a highlighted pipeline step between reviewer and gates, only for factories that run it. Done when a test covers a factory with and without the auditor.
+- [ ] **M15a Audit step.** Show `security-auditor` as a highlighted pipeline step between reviewer and gates, only for factories that run it. Done when a test covers a factory with and without the auditor.
+- [ ] **M15b Panel layout.** The open panel never hides a card: the grid reflows into the remaining width. Done when all cards stay visible with the panel open on desktop.
 - [ ] **M16 Timeline.** Pure segment builder with table tests, route, bar, list, totals. Done when a log starting mid step invents no time.
 - [ ] **M17 Notifications and links.** Browser notifications and repository links. Done when a state change notifies once and a hostile repo value gives no link.
 - [ ] **M18 Write protection.** `--allow-actions`, token, Origin, Host, content type, security headers. No action yet, one test route behind the middleware. Done when each missing condition is a tested 403 and the route is 404 without the flag.
