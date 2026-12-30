@@ -4,8 +4,15 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:${FACTOWATCH_PORT:-8090}:8080"
+    # Read only by default. To turn the actions on, write factowatch.env next to
+    # this file (README, "Actions"). It holds tokens: Git ignores it. Needs Docker
+    # Compose 2.24.0 or newer.
+    env_file:
+      - path: factowatch.env
+        required: false
     volumes:
-      # The socket grants control of the host. factowatch only sends GET requests here: actions are off.
+      # The socket grants control of the host. factowatch only sends GET requests
+      # here unless you turn the actions on. Mounting it ":ro" would not limit that.
       - /var/run/docker.sock:/var/run/docker.sock
     # The process stays root, the owner of the socket, but with no capability.
     cap_drop: [ALL]

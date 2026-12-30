@@ -33,8 +33,8 @@ go test -race ./...
 
 ## Security
 
-- factowatch only reads from Docker, with GET requests. Its only writes are the five container
-  actions (pause, unpause, restart, stop, start), served only with `--allow-actions`.
+- factowatch only reads, unless `--allow-actions` is set. Its only writes are those of
+  [docs/SPEC-interactive.md](docs/SPEC-interactive.md), behind the write middleware.
 - It listens on 127.0.0.1 by default and refuses a `Host` header that is not local.
 - Log text is untrusted: the page renders it with `textContent`, never `innerHTML`.
 
@@ -50,5 +50,7 @@ Linux and macOS binaries with their checksums on GitHub, and an image for amd64 
 `ghcr.io`. A tag such as `v1.0.0-rc.1` makes a pre-release and leaves `latest` alone. Pull
 requests run the same builds (`scripts/release.sh`) and publish nothing.
 
-The pictures of the demo page in `docs/assets/` are screenshots of `--demo` in a 960 by 640
-window. Take them again when the page changes.
+The pictures of the demo page in `docs/assets/` are screenshots of `--demo` at a scale of 2:
+`demo-light.png` and `demo-dark.png` in a 960 by 660 window, and `demo-actions.png` in a 1280 by
+1000 one, with `--allow-actions` and the panel of `demo-waiting` open. Take them again when the
+page changes.

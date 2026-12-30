@@ -77,3 +77,41 @@ func TestBuildContextHoldsOnlyTheSources(t *testing.T) {
 		t.Errorf(".dockerignore = %q, want %q", got, want)
 	}
 }
+
+// An image from scratch holds no certificate: without a bundle, every request to
+// GitHub fails.
+func TestImageTrustsTheCertificatesGitHubUses(t *testing.T) {
+	_, final, _ := strings.Cut(read(t, "Dockerfile"), "FROM scratch")
+	captures(t, final, `(?m)^COPY --from=build (/etc/ssl/certs/ca-certificates\.crt) /etc/ssl/certs/$`)
+}
+
+// Compose turns nothing on by itself: the settings of the actions, tokens
+// included, come from a file the owner creates.
+func TestComposeIsReadOnlyUnlessTheOwnerSaysSo(t *testing.T) {
+	compose := read(t, "compose.yaml")
+	captures(t, compose, `(?m)^    env_file:\n      - path: (factowatch\.env)\n        required: false$`)
+	for _, line := range strings.Split(compose, "\n") {
+		code, _, _ := strings.Cut(line, "#")
+		for _, word := range []string{"environment:", "allow-actions", "FACTOWATCH_ALLOW_ACTIONS", "TOKEN"} {
+			if strings.Contains(code, word) {
+				t.Errorf("compose.yaml sets %q: %s", word, line)
+			}
+		}
+	}
+}
+
+// That file holds tokens: Git must not take it.
+func TestSettingsFileIsIgnoredByGit(t *testing.T) {
+	captures(t, read(t, ".gitignore"), `(?m)^(factowatch\.env)$`)
+}
+
+// The example shows the settings the README tells to write, none of them on.
+func TestExampleDocumentsTheActionsWithoutTurningThemOn(t *testing.T) {
+	example := read(t, ".env.example")
+	for _, name := range []string{"FACTOWATCH_ALLOW_ACTIONS", "FACTOWATCH_REPOS", "FACTOWATCH_GITHUB_TOKEN_OWNER"} {
+		captures(t, example, `(?m)^# (`+name+`)=`)
+		if regexp.MustCompile(`(?m)^\s*` + name + `=`).MatchString(example) {
+			t.Errorf(".env.example sets %s", name)
+		}
+	}
+}

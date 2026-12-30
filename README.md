@@ -18,7 +18,7 @@
 
 A green container says nothing about a factory that has not moved for forty minutes.
 A software factory here is a container that works on its own, such as a loop of coding agents,
-and logs its steps. factowatch only reads, unless you turn the actions on.
+and logs its steps. factowatch only reads, unless you [turn the actions on](#actions).
 See [VISION.md](VISION.md) for the aim, [docs/SPEC.md](docs/SPEC.md) for the behaviour and
 [CONTRIBUTING.md](CONTRIBUTING.md) to change it.
 
@@ -28,7 +28,7 @@ See [VISION.md](VISION.md) for the aim, [docs/SPEC.md](docs/SPEC.md) for the beh
 `/var/run/docker.sock` into the factowatch container, which runs as root. factowatch only sends
 GET requests unless actions are turned on, but run it only if you trust the code you build.
 
-You need Git and Docker with Compose:
+You need Git and Docker with Compose 2.24.0 or newer:
 
 ```sh
 git clone https://github.com/EnO33/factowatch.git
@@ -58,6 +58,71 @@ clone and open the same address:
 ```sh
 go run ./cmd/factowatch --demo   # one fake factory in each state
 ```
+
+## Actions
+
+Off by default. Once on, the panel of a factory can pause, unpause, restart, stop and start its
+container. For a factory of a GitHub repository you list, it can also pause and resume the factory
+and retry a blocked pull request.
+
+<img alt="The panel of a waiting factory in demo mode, with its factory, container and retry actions" src="docs/assets/demo-actions.png" width="960">
+
+### Risks
+
+- factowatch has no login. Whatever can load the page can use the actions: every user and program
+  of this machine, and anyone you forward the port to. Never publish it beyond 127.0.0.1.
+- With the actions on, factowatch writes to Docker and, with a token, to GitHub under your name.
+  Stopping or restarting a working factory can leave uncommitted files.
+- A token in `factowatch.env` is in clear text in that file and in the environment of the
+  container, where anyone allowed to use Docker can read it (`docker inspect`), a factory that
+  mounts the socket included. Give it only the rights below and an expiry date.
+
+### Turn them on
+
+For the container buttons alone, write this line in a new file `factowatch.env`, next to
+`compose.yaml`:
+
+```sh
+FACTOWATCH_ALLOW_ACTIONS=1
+```
+
+For the GitHub actions too, create a
+[fine-grained token](https://github.com/settings/personal-access-tokens/new):
+
+- Resource owner: the user or organization that owns the repositories. An organization may have
+  to approve the token before it works.
+- Repository access: only select repositories, those of your factories.
+- Repository permissions: **Issues: Read and write** and **Pull requests: Read and write**.
+  GitHub adds read access to Metadata. Nothing else.
+
+Your account needs push access to the repositories, or GitHub ignores the labels factowatch sets.
+Then add to `factowatch.env`:
+
+```sh
+FACTOWATCH_REPOS=my-org/my-repo,my-org/other-repo
+FACTOWATCH_GITHUB_TOKEN_MY_ORG=github_pat_...
+```
+
+The token variable ends with the owner of the repositories in upper case, `-` becoming `_`. Add
+one line per owner. Keep the file to yourself (`chmod 600 factowatch.env`); Git ignores it. Then,
+here and after each change of the file:
+
+```sh
+docker compose up -d --build
+```
+
+Open a factory: its buttons are in the panel, and each asks for a confirmation. The GitHub ones
+show when the repository of the factory is one you listed and its owner has a token. factowatch
+takes that repository from the label `factowatch.repo` of the container, else from the
+orchestrator log. `Pause factory` opens an issue labelled `factory:halt`: it only pauses a factory
+that stops on such an issue. `Retry` shows on a factory `waiting` on a pull request labelled
+`status:blocked` or `blocked`.
+
+If factowatch does not answer, `docker compose logs` says why. To turn the actions off, delete
+`factowatch.env` and run `docker compose up -d`.
+
+Without Compose, factowatch reads the same variables from its environment; it does not read the
+file itself.
 
 ## What works today
 
@@ -110,8 +175,7 @@ factory finishes its current step, then stops taking work, and the panel says so
 `POST` requests to the actions `halt` and `resume`, protected the same way: `halt` opens an
 issue labelled `factory:halt`, and `resume` closes the open ones. The repository must be named with
 `--repo owner/name` (repeatable, or `FACTOWATCH_REPOS`, separated by commas or spaces) and its owner
-needs a token in `FACTOWATCH_GITHUB_TOKEN_<OWNER>` (upper case, `-` becomes `_`), with Issues read
-and write, and Pull requests read and write for a retry. The confirmation names the repository, which each request sends as `{"repo":"owner/name"}`:
+needs a [token](#turn-them-on) in `FACTOWATCH_GITHUB_TOKEN_<OWNER>`. The confirmation names the repository, which each request sends as `{"repo":"owner/name"}`:
 if the factory names another one by then, nothing is written. `GET /api/factories/NAME/halt` says
 whether it is halted.
 A blocked pull request can be retried the same way. When a factory of a repository named with
@@ -198,5 +262,5 @@ as its main process or one it starts. A container that has exited shows as `down
 - [x] M21b Factory pause and resume in the panel
 - [x] M22a Retry a blocked PR, server
 - [x] M22b Retry a blocked PR in the panel
-- [ ] M23 Deployment and docs
+- [x] M23 Deployment and docs
 - [ ] M24 Hardening
