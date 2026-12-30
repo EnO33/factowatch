@@ -43,7 +43,8 @@ func TestParseFlags(t *testing.T) {
 	}
 }
 
-// The handler of the command, reading a fake Docker with two factories.
+// The handler of the command, reading a fake Docker with two factories that
+// show themselves and one that only --watch names.
 func TestFactoriesFromDocker(t *testing.T) {
 	// t.TempDir can exceed the length a socket path is limited to.
 	dir, err := os.MkdirTemp("", "fw")
@@ -78,9 +79,10 @@ func TestFactoriesFromDocker(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "http://localhost/api/factories", nil)
 	rec := httptest.NewRecorder()
-	handler(config{dockerSock: socket, stuckAfter: time.Hour}).ServeHTTP(rec, req)
+	handler(config{dockerSock: socket, watch: []string{"db"}, stuckAfter: time.Hour}).ServeHTTP(rec, req)
 	const want = `[{"name":"one","container":"one","state":"idle","since":"2026-12-30T10:00:00Z"},` +
-		`{"name":"two","container":"two","state":"down"}]` + "\n"
+		`{"name":"two","container":"two","state":"down"},` +
+		`{"name":"db","container":"db","state":"unknown"}]` + "\n"
 	if rec.Code != http.StatusOK || rec.Body.String() != want {
 		t.Errorf("got %d %s, want %s", rec.Code, rec.Body, want)
 	}

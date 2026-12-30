@@ -112,6 +112,12 @@ func TestOrchestratorFold(t *testing.T) {
 		{"a retry time past year 9999 is dropped", []string{"9999-12-31T23:59:59Z [orchestrator] " + failed},
 			Status{State: Failed, Step: "developer", Detail: failed, LastError: failed,
 				Since: time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)}},
+		{"a time JSON cannot encode is not read", []string{
+			work,
+			"2026-12-30T10:05:00+24:00 [orchestrator] nothing to do",
+			"2026-12-30T10:05:00-24:00 [orchestrator] nothing to do",
+			"2026-12-30T10:05:00+23:60 [orchestrator] nothing to do",
+		}, Status{State: Working, Step: "developer", Detail: "build", Since: at(0)}},
 		{"carriage return from a TTY", []string{work + "\r"},
 			Status{State: Working, Step: "developer", Detail: "build", Since: at(0)}},
 	}

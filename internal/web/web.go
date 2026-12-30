@@ -2,8 +2,10 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -28,9 +30,15 @@ func Handler(list Lister) http.Handler {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
+		// Encoded before answering, so that a failure is not sent as an empty 200.
+		var body bytes.Buffer
+		if err := json.NewEncoder(&body).Encode(factories); err != nil {
+			http.Error(w, fmt.Sprintf("encode factories: %v", err), http.StatusInternalServerError)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
-		// The values always encode, so only the write can fail: the client is gone.
-		_ = json.NewEncoder(w).Encode(factories)
+		// A failed write means the client is gone: there is nobody to tell.
+		_, _ = body.WriteTo(w)
 	})
 	return localOnly(mux)
 }

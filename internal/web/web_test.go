@@ -5,7 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/EnO33/factowatch/internal/factory"
 	"github.com/EnO33/factowatch/internal/parser"
@@ -17,6 +19,9 @@ func TestHandler(t *testing.T) {
 			Status: parser.Status{State: parser.Idle}}}, nil
 	}
 	broken := func(context.Context) ([]factory.Factory, error) { return nil, errors.New("no daemon") }
+	unencodable := func(context.Context) ([]factory.Factory, error) {
+		return []factory.Factory{{Status: parser.Status{Since: time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)}}}, nil
+	}
 	const (
 		get      = http.MethodGet
 		local    = "127.0.0.1:8080"
@@ -36,6 +41,9 @@ func TestHandler(t *testing.T) {
 		{"factories", get, local, "/api/factories", one, http.StatusOK, body},
 		{"factories are read only", http.MethodPost, local, "/api/factories", one, http.StatusMethodNotAllowed, refused},
 		{"no daemon", get, local, "/api/factories", broken, http.StatusBadGateway, "no daemon\n"},
+		{"unencodable answer", get, local, "/api/factories", unencodable, http.StatusInternalServerError,
+			"encode factories: json: error calling MarshalJSON for type *time.Time: " +
+				"year outside of range [0,9999]\n"},
 		{"localhost", get, "localhost:9000", "/api/factories", one, http.StatusOK, body},
 		{"localhost without port", get, "LocalHost", "/api/factories", one, http.StatusOK, body},
 		{"IPv6 loopback", get, "[::1]:8080", "/api/factories", one, http.StatusOK, body},
@@ -53,6 +61,10 @@ func TestHandler(t *testing.T) {
 			Handler(tt.list).ServeHTTP(rec, req)
 			if rec.Code != tt.status || rec.Body.String() != tt.body {
 				t.Errorf("got %d %q, want %d %q", rec.Code, rec.Body, tt.status, tt.body)
+			}
+			kind := rec.Header().Get("Content-Type")
+			if isJSON := strings.HasPrefix(tt.body, "["); isJSON != (kind == "application/json") {
+				t.Errorf("content type %q", kind)
 			}
 		})
 	}
