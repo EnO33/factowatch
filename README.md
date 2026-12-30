@@ -1,20 +1,43 @@
 # factowatch
 
-One screen showing the live state of local software factories running in Docker.
+A green container says nothing about a factory that has not moved for forty minutes.
+factowatch is one web page that shows what each local software factory running in Docker is
+doing, since when, and whether it needs you. A software factory here is a container that works
+on its own, such as a loop of coding agents, and logs its steps.
+It never starts, stops or steers anything.
 See [VISION.md](VISION.md) for the aim and [docs/SPEC.md](docs/SPEC.md) for the behaviour.
 
-## Status
+*Screenshot: to be added.*
 
-- [x] M0 Skeleton
-- [x] M1 Orchestrator parser
-- [x] M2 Docker client
-- [x] M3 Discovery and state
-- [x] M4 Page
-- [x] M5 Demo mode
-- [x] M6 Generic protocol
-- [x] M7 Packaging
-- [ ] M8 README
-- [ ] M9 Showcase
+## Quick start
+
+**Warning: the Docker socket grants control of the host.** The command below mounts
+`/var/run/docker.sock` into the factowatch container, which runs as root. factowatch only sends
+GET requests, but run it only if you trust the code you build.
+
+You need Git and Docker with Compose:
+
+```sh
+git clone https://github.com/EnO33/factowatch.git
+cd factowatch
+docker compose up -d --build
+```
+
+Then open http://127.0.0.1:8080/. "No factory found." means that no container is recognised yet:
+see [which containers are listed](#what-works-today) and
+[how to report from any factory](#report-from-any-factory).
+`docker compose down` stops it. Until then it also restarts with Docker.
+
+The port is published on 127.0.0.1 only. Keep it so: the page has no authentication and shows
+text from your logs. With a Docker Engine older than 28.0.0, hosts on the same network segment
+can still reach such a port ([moby/moby#45610](https://github.com/moby/moby/issues/45610)).
+
+To look around without Docker, with Git and the Go version named in `go.mod`, run this in the
+clone and open the same address:
+
+```sh
+go run ./cmd/factowatch --demo   # one fake factory in each state
+```
 
 ## What works today
 
@@ -25,7 +48,8 @@ A container is listed if it has the label `factowatch.enable=true`, is named wit
 or its recent logs hold a line of the orchestrator or of the generic protocol
 (see [docs/SPEC.md](docs/SPEC.md)).
 `--demo` shows one fake factory in each state, without reading Docker.
-With the Go version named in `go.mod`, and access to the Docker socket (not needed for `--demo`):
+To run it without a container, you need the Go version named in `go.mod` and access to the Docker
+socket (not needed for `--demo`):
 
 ```sh
 go run ./cmd/factowatch                             # serves on 127.0.0.1:8080
@@ -42,22 +66,7 @@ go run ./cmd/factowatch --demo                      # fake factories, no Docker 
 The container labels `factowatch.name` and `factowatch.stuck-after` set the display name and
 the delay of one factory. Requests whose `Host` is not `localhost` or a loopback address are refused.
 
-### Run with Docker Compose
-
-From the root of the repository:
-
-```sh
-docker compose up -d --build   # then open http://127.0.0.1:8080/
-docker compose down            # stop it
-```
-
-The container mounts `/var/run/docker.sock`. That socket grants control of the host:
-factowatch only sends GET requests, but run it only if you trust the code you build.
-The port is published on 127.0.0.1 only. Keep it so: the page has no authentication and shows
-text from your logs. With a Docker Engine older than 28.0.0, hosts on the same network segment
-can still reach such a port ([moby/moby#45610](https://github.com/moby/moby/issues/45610)).
-
-### Report from any factory
+## Report from any factory
 
 Print `::factowatch::` and a JSON object at the start of a line, on standard output or error:
 
@@ -70,3 +79,16 @@ echo '::factowatch:: {"state":"idle","detail":"build finished"}'
 `state` is `working`, `checking`, `idle`, `waiting` (needs you), `paused` or `failed`; `step`
 and `detail` are optional. These lines must reach the log of the container, so run them as its
 main process or one it starts. A container that has exited shows as `down`.
+
+## Status
+
+- [x] M0 Skeleton
+- [x] M1 Orchestrator parser
+- [x] M2 Docker client
+- [x] M3 Discovery and state
+- [x] M4 Page
+- [x] M5 Demo mode
+- [x] M6 Generic protocol
+- [x] M7 Packaging
+- [x] M8 README
+- [ ] M9 Showcase
