@@ -339,6 +339,121 @@ async function showTimeline(factory) {
   }
 }
 
+// The actions on the container. The token is in the page only when factowatch
+// allows them.
+const token = document.querySelector('meta[name="factowatch-token"]')?.content;
+const actions = document.getElementById('actions');
+const buttons = [...actions.querySelectorAll('button')];
+const ask = document.getElementById('ask');
+const go = document.getElementById('ask-go');
+const dangerous = ['restart', 'stop'];
+const busy = ['working', 'checking', 'stuck'];
+const consequences = {
+  pause: 'Freezes the container until it is unpaused. An agent under way stops moving, and its network calls may time out.',
+  unpause: 'The processes of the container go on from where they were.',
+  restart: 'Stops the container, then starts it again.',
+  stop: 'Stops the container. The factory does nothing until it is started again.',
+  start: 'Starts the container: the factory may take work at once.',
+};
+const underway = new Set(); // the factories with an action under way
+const outcomes = new Map(); // what became of the last action on each factory
+let asked = null; // the action awaiting its confirmation
+let auditing = false;
+
+for (const button of buttons) {
+  button.classList.toggle('danger', dangerous.includes(button.dataset.action));
+}
+
+// Shows the buttons that apply to the factory, if actions are allowed.
+function showActions(factory) {
+  actions.hidden = !token || !factory;
+  if (actions.hidden) return;
+  const id = factory.container;
+  const held = buttons.includes(document.activeElement) ? document.activeElement : null;
+  for (const button of buttons) {
+    button.hidden = !factory.actions?.includes(button.dataset.action);
+    // Not disabled: that would take the focus away.
+    button.setAttribute('aria-disabled', underway.has(id));
+  }
+  // The focus does not get lost with a button that no longer applies.
+  if (held?.hidden) buttons.find((button) => !button.hidden)?.focus({ preventScroll: true });
+  document.getElementById('action-notice').textContent = outcomes.get(id) ?? '';
+  showAudit();
+}
+
+// The warning follows the state: it may change while the question is open.
+function warn() {
+  const factory = factories.find((one) => one.container === asked.id);
+  const interrupts = dangerous.includes(asked.action) && busy.includes(factory?.state);
+  document.getElementById('ask-warning').textContent = interrupts
+    ? `The factory is ${factory.state}: the agent is interrupted and may leave uncommitted files.`
+    : '';
+}
+
+actions.addEventListener('click', (event) => {
+  const button = event.target.closest('button');
+  if (!button || button.getAttribute('aria-disabled') === 'true') return;
+  const id = panel.dataset.factory;
+  const factory = factories.find((one) => one.container === id);
+  if (!factory) return;
+  asked = { id, action: button.dataset.action, verb: button.textContent };
+  document.getElementById('ask-title').textContent = `${asked.verb} ${factory.name}?`;
+  document.getElementById('ask-text').textContent = consequences[asked.action];
+  go.textContent = asked.verb;
+  go.classList.toggle('danger', dangerous.includes(asked.action));
+  warn();
+  ask.returnValue = ''; // Escape would leave the answer of the last time
+  ask.showModal();
+});
+
+ask.addEventListener('close', () => {
+  if (ask.returnValue === 'go') run(asked);
+});
+
+async function run({ id, action, verb }) {
+  if (underway.has(id)) return;
+  underway.add(id);
+  outcomes.set(id, `${verb}: under way`);
+  showPanel();
+  try {
+    const response = await fetch(`api/factories/${encodeURIComponent(id)}/actions/${action}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-FactoWatch-Token': token },
+      body: '{}',
+      signal: AbortSignal.timeout(150000), // an action has 2 minutes
+    });
+    if (!response.ok) {
+      // A token from before a restart of factowatch is refused.
+      const hint = response.status === 403 ? '. Reload the page' : '';
+      throw new Error(`${(await response.text()).trim()} (status ${response.status})${hint}`);
+    }
+    outcomes.set(id, `${verb}: done`);
+    // A new run has a new log to follow.
+    if (stream?.id === id && (action === 'start' || action === 'restart')) unfollow();
+  } catch (error) {
+    outcomes.set(id, `${verb} failed: ${error.message}`);
+  }
+  underway.delete(id);
+  soon();
+}
+
+async function showAudit() {
+  if (auditing) return;
+  auditing = true;
+  const notice = document.getElementById('audit-notice');
+  try {
+    const response = await fetch('api/audit', { signal: AbortSignal.timeout(30000) });
+    if (!response.ok) throw new Error(await response.text());
+    const lines = await response.json();
+    update(document.getElementById('audit'), lines.map((line) => element('li', '',
+      `${moment(line.at)}, ${line.action} ${line.factory || line.target}: ${line.result}`)));
+    notice.textContent = lines.length ? '' : 'No action yet.';
+  } catch (error) {
+    notice.textContent = `Cannot read the recent actions: ${error.message}`;
+  }
+  auditing = false;
+}
+
 // Opens, fills or closes the panel. A refresh never closes it: a factory that is
 // gone is said to be.
 function showPanel() {
@@ -356,6 +471,8 @@ function showPanel() {
   body.classList.toggle('outdated', problem !== '');
   document.getElementById('panel-notice').textContent = problem || (factory ? '' : `No factory named ${id} is listed.`);
   if (!panel.open) openPanel();
+  showActions(factory);
+  if (ask.open) warn();
   timeline.hidden = !factory;
   document.getElementById('logs').hidden = !factory;
   if (factory) {
@@ -379,12 +496,13 @@ addEventListener('hashchange', showPanel);
 
 // A modal dialog closes on Escape by itself, the panel beside the cards does not.
 addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && !panel.matches(':modal')) panel.close();
+  if (event.key === 'Escape' && !panel.matches(':modal') && !ask.open) panel.close();
 });
 
 // A window that crosses the width opens the panel again, as the other kind.
 wide.addEventListener('change', () => {
   if (!panel.open) return;
+  ask.close(); // the panel would open over it
   panel.close();
   openPanel();
 });
@@ -483,7 +601,20 @@ function announce(factories) {
 
 label();
 
+let timer = null; // the next refresh, none while one is on its way
+let stale = false; // something changed since the one on its way was asked
+
+// Reads the factories now, or again as soon as the answer on its way is in.
+function soon() {
+  showPanel();
+  stale = true;
+  if (timer !== null) refresh();
+}
+
 async function refresh() {
+  clearTimeout(timer);
+  timer = null;
+  stale = false;
   const notice = document.getElementById('notice');
   const list = document.getElementById('factories');
   const summary = document.getElementById('summary');
@@ -509,7 +640,7 @@ async function refresh() {
   }
   showPanel();
   // Scheduled after the answer, so that a slow daemon never has two requests.
-  setTimeout(refresh, 5000);
+  timer = setTimeout(refresh, stale ? 0 : 5000);
 }
 
 refresh();

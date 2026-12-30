@@ -30,7 +30,7 @@ One item, one PR. Tick the box in the PR that completes it.
 - [x] **M17 Notifications and links.** Browser notifications and repository links. Done when a state change notifies once and a hostile repo value gives no link.
 - [x] **M18 Write protection.** `--allow-actions`, token, Origin, Host, content type, security headers. No action yet, one test route behind the middleware. Done when each missing condition is a tested 403 and the route is 404 without the flag.
 - [x] **M19a Container actions, server.** Five typed Docker calls, routes, audit lines, demo state. Done when a fake Docker receives only these calls, and only for detected factories.
-- [ ] **M19b Container actions in the panel.** Buttons valid for the container state, confirmations, the last 20 audit lines in the panel. Done when `--demo` runs each action from the page after a confirmation.
+- [x] **M19b Container actions in the panel.** Buttons valid for the container state, confirmations, the last 20 audit lines in the panel. Done when `--demo` runs each action from the page after a confirmation.
 - [ ] **M20 GitHub client.** Standard library only, repository allow list, token per owner, errors without secrets. Done when a repository outside the list sends no request, tested with `httptest`.
 - [ ] **M21 Factory pause and resume.** Halt issue, buttons, demo. Done when pause then resume leaves no open halt issue in the fake.
 - [ ] **M22 Retry a blocked PR.** Comments view, decision field, label swap. Done when the posted body equals the typed text and an empty text is refused.

@@ -297,7 +297,7 @@ func TestPanelHidesNoCard(t *testing.T) {
 		// A window that crosses the width with the panel open changes its kind.
 		{"/app.js", "wide.addEventListener('change'"},
 		// Only a modal dialog closes on Escape by itself.
-		{"/app.js", "if (event.key === 'Escape' && !panel.matches(':modal')) panel.close();"},
+		{"/app.js", "if (event.key === 'Escape' && !panel.matches(':modal') && !ask.open) panel.close();"},
 		// The close event of a panel already opened again changes nothing.
 		{"/app.js", "if (panel.open) return;"},
 		{"/style.css", "--panel: min(40rem, 45vw);"},
@@ -380,5 +380,49 @@ func TestPageNotifies(t *testing.T) {
 	asked := regexp.MustCompile(`(?s)notify\.addEventListener\('click'.*?Notification\.requestPermission\(\).*?\n}\);`)
 	if strings.Count(script, "requestPermission") != 1 || !asked.MatchString(script) {
 		t.Error("the permission is not asked by the button only")
+	}
+}
+
+// No script runs here, so this reads the sources: the panel shows the buttons
+// the answer allows, asks before each action, sends it with the token of the
+// page and lists the recent ones.
+func TestPanelRunsActions(t *testing.T) {
+	page := get(t, "localhost", "/").Body.String()
+	for _, action := range actions {
+		if button := `<button type="button" data-action="` + string(action) + `" hidden>`; !strings.Contains(page, button) {
+			t.Errorf("the page does not hold %q", button)
+		}
+	}
+	// Enter in the confirmation must cancel: its first button is the default one.
+	ask := regexp.MustCompile(`(?s)<dialog id="ask".*?</dialog>`).FindString(page)
+	if cancel := strings.Index(ask, `<button value="cancel" autofocus>`); cancel < 0 || strings.Index(ask, `value="go"`) < cancel {
+		t.Errorf("Cancel is not the default button: %q", ask)
+	}
+	tests := []struct{ path, holds string }{
+		{"/", `<section id="actions" aria-labelledby="actions-title" hidden>`},
+		{"/", `<ol id="audit"`},
+		// No token, no action: factowatch runs without --allow-actions.
+		{"/app.js", `document.querySelector('meta[name="factowatch-token"]')?.content`},
+		{"/app.js", "actions.hidden = !token || !factory;"},
+		{"/app.js", "button.hidden = !factory.actions?.includes(button.dataset.action);"},
+		// Only the answer of the confirmation runs an action.
+		{"/app.js", "ask.returnValue = '';"},
+		{"/app.js", "if (ask.returnValue === 'go') run(asked);"},
+		{"/app.js", "const busy = ['working', 'checking', 'stuck'];"},
+		{"/app.js", "the agent is interrupted and may leave uncommitted files"},
+		{"/app.js", "method: 'POST',"},
+		{"/app.js", "'Content-Type': 'application/json', 'X-FactoWatch-Token': token"},
+		{"/app.js", "fetch('api/audit'"},
+		// Escape in the confirmation does not close the panel behind it.
+		{"/app.js", "if (event.key === 'Escape' && !panel.matches(':modal') && !ask.open) panel.close();"},
+		{"/style.css", ".danger {"},
+	}
+	for _, tt := range tests {
+		if !strings.Contains(get(t, "localhost", tt.path).Body.String(), tt.holds) {
+			t.Errorf("%s does not hold %q", tt.path, tt.holds)
+		}
+	}
+	if count := strings.Count(get(t, "localhost", "/app.js").Body.String(), "run(asked)"); count != 1 {
+		t.Errorf("an action is run from %d places", count)
 	}
 }

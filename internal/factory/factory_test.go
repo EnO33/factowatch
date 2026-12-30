@@ -129,7 +129,7 @@ func TestDownForgetsTheStep(t *testing.T) {
 	got := list(t, fake{containers: []docker.Container{{Name: "c", State: "exited"}}, logs: logs}, 0)
 	want := []Factory{{Name: "c", Container: "c", Status: parser.Status{
 		State: Down, LastError: "✗ PR #3 sent back to changes-requested",
-		LastErrorAt: time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)}}}
+		LastErrorAt: time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)}, Actions: []Action{Start}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
 	}
@@ -141,7 +141,7 @@ func TestUnreadableLogs(t *testing.T) {
 		logsErr:    errors.New("logs of x: no driver"),
 	}, 0)
 	want := []Factory{{Name: "named", Container: "named", Status: parser.Status{
-		State: parser.Unknown, LastError: "logs of x: no driver"}}}
+		State: parser.Unknown, LastError: "logs of x: no driver"}, Actions: []Action{Pause, Restart, Stop}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
 	}
@@ -380,6 +380,12 @@ func TestAct(t *testing.T) {
 		"removing":   nil,
 	}
 	for state, allowed := range valid {
+		var calls []string
+		// The page shows the buttons the list names.
+		listed, err := Watcher{Source: acted{state: state, calls: &calls}}.List(context.Background())
+		if err != nil || len(listed) != 1 || !slices.Equal(listed[0].Actions, allowed) {
+			t.Errorf("when %s: listed %+v, %v", state, listed, err)
+		}
 		for _, action := range []Action{Pause, Unpause, Restart, Stop, Start, "kill", ""} {
 			var calls []string
 			w := Watcher{Source: acted{state: state, calls: &calls}}

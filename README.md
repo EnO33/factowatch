@@ -97,8 +97,10 @@ or its recent logs hold a line of the orchestrator or of the generic protocol
 `--demo` shows one fake factory in each state, without reading Docker.
 `--allow-actions`, or `FACTOWATCH_ALLOW_ACTIONS=1`, turns on five actions on the container of a
 listed factory: `pause`, `unpause`, `restart`, `stop` and `start`
-([rules](docs/SPEC-interactive.md#container-actions)). The page has no button for them yet. They
-are `POST /api/factories/NAME/actions/ACTION` requests that must pass the
+([rules](docs/SPEC-interactive.md#container-actions)). The panel of a factory then shows the
+buttons that apply to the state of its container, asks for a confirmation before each action and
+lists the last 20 actions since factowatch started. The buttons send
+`POST /api/factories/NAME/actions/ACTION` requests that must pass the
 [protection](docs/SPEC-interactive.md#request-protection), with the token the page holds, and each
 one is logged. A paused container shows as `paused`.
 To run it without a container, you need the Go version named in `go.mod` and access to the Docker
@@ -117,6 +119,7 @@ go run ./cmd/factowatch --watch my-container        # a factory by name, repeata
 go run ./cmd/factowatch --stuck-after 1h            # default 45m
 go run ./cmd/factowatch --demo                      # fake factories, no Docker needed
 go run ./cmd/factowatch --allow-actions             # also serve the actions
+go run ./cmd/factowatch --demo --allow-actions      # try the buttons on fake factories
 ```
 
 The container labels `factowatch.name`, `factowatch.stuck-after` and `factowatch.repo`
@@ -169,7 +172,7 @@ as its main process or one it starts. A container that has exited shows as `down
 - [x] M17 Notifications and links
 - [x] M18 Write protection
 - [x] M19a Container actions, server
-- [ ] M19b Container actions in the panel
+- [x] M19b Container actions in the panel
 - [ ] M20 GitHub client
 - [ ] M21 Factory pause and resume
 - [ ] M22 Retry a blocked PR

@@ -67,6 +67,7 @@ type Factory struct {
 	Name      string `json:"name"`
 	Container string `json:"container"`
 	parser.Status
+	Actions []Action `json:"actions,omitempty"` // those its container allows now
 }
 
 // Watcher discovers factories.
@@ -207,7 +208,7 @@ func (w Watcher) inspect(ctx context.Context, c docker.Container) (Factory, bool
 		status.Repo = parser.Repository(repo)
 	}
 	name := cmp.Or(c.Labels["factowatch.name"], c.Labels["com.docker.compose.project"], c.Name)
-	return Factory{Name: name, Container: c.Name, Status: status}, true
+	return Factory{Name: name, Container: c.Name, Status: status, Actions: applicable[c.State]}, true
 }
 
 // stuck reports whether a factory has been busy for too long. The label of the

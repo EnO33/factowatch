@@ -48,7 +48,9 @@ func Handler(shutdown context.Context, act Actor, list Lister, open Opener, hist
 	var token string
 	if act != nil {
 		token = rand.Text()
-		mux.HandleFunc("/api/factories/{id}/actions/{action}", guard(token, containerAction(shutdown, act)))
+		audit := &trail{}
+		mux.HandleFunc("/api/factories/{id}/actions/{action}", guard(token, containerAction(shutdown, act, audit)))
+		mux.HandleFunc("GET /api/audit", audit.recent)
 	}
 	mux.HandleFunc("GET /{$}", index(token))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {

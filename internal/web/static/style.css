@@ -156,6 +156,18 @@ button { font: inherit; }
 dialog form { text-align: right; }
 #panel-body { margin-top: .5rem; }
 
+/* The confirmation: a small box in the middle, over the panel. */
+#ask { width: min(24rem, 100% - 2rem); height: fit-content; margin: auto; border: 1px solid var(--muted); border-radius: .4rem; overflow-wrap: anywhere; }
+#ask h2 { font-size: 1.25rem; }
+#ask-warning { color: var(--red); font-weight: 700; }
+.buttons { display: flex; flex-wrap: wrap; gap: var(--gap); margin-top: var(--gap); }
+.buttons button { min-height: 2.5rem; }
+/* What interrupts the factory stands out, by its edge and weight too. */
+.danger { color: var(--red); background: var(--card); border: 2px solid var(--red); border-radius: .25rem; font-weight: 700; }
+button[aria-disabled=true] { opacity: .5; }
+
+#audit { max-height: 20vh; overflow: auto; margin: var(--line) 0 0; padding: 0; list-style: none; font-size: var(--body); overflow-wrap: anywhere; }
+
 .pipeline {
   display: flex;
   flex-wrap: wrap;

@@ -122,6 +122,9 @@ func TestWithoutActions(t *testing.T) {
 			t.Errorf("%s: got %d, want 404", method, code)
 		}
 	}
+	if code := call(handler, http.MethodGet, "/api/audit", nil).Code; code != http.StatusNotFound {
+		t.Errorf("audit: got %d, want 404", code)
+	}
 	if page := call(handler, http.MethodGet, "/", nil).Body.String(); strings.Contains(page, "factowatch-token") {
 		t.Error("the page holds a token")
 	}
