@@ -97,6 +97,31 @@ func TestTimeline(t *testing.T) {
 			seg("gates", "", "", 5, 9, "done"),
 			seg("idle", "", "", 9, -1, ""),
 		}}},
+		{"a new target in the same step", []Line{
+			generic(0, `{"state":"working","step":"build","detail":"PR #2"}`),
+			generic(10, `{"state":"working","step":"build","detail":"PR #3"}`),
+			generic(15, `{"state":"idle"}`),
+		}, false, Timeline{WorkingSeconds: 15 * 60, Segments: []Segment{
+			seg("agent", "build", "PR #2", 0, 10, ""),
+			seg("agent", "build", "PR #3", 10, 15, "done"),
+			seg("idle", "", "", 15, -1, ""),
+		}}},
+		{"a new mission for the same agent", []Line{
+			said(0, "→ developer: implement PR #6"),
+			said(10, "→ developer: implement PR #7"),
+			said(15, "✓ developer (log: a.log)"),
+		}, false, Timeline{WorkingSeconds: 15 * 60, Segments: []Segment{
+			seg("agent", "developer", "PR #6", 0, 10, ""),
+			seg("agent", "developer", "PR #7", 10, 15, "done"),
+			seg("idle", "", "", 15, -1, ""),
+		}}},
+		{"a wait that names another pull request first", []Line{
+			said(0, "✗ PR #6: three rounds, blocked for the board"),
+			said(10, "the factory is waiting for the board: PR #5, PR #6"),
+		}, false, Timeline{WaitingSeconds: 100 * 60, Segments: []Segment{
+			seg("waiting", "", "PR #6", 0, 10, ""),
+			seg("waiting", "", "PR #5", 10, -1, ""),
+		}}},
 		{"a run going on counts until now", []Line{said(70, "→ developer: go on")}, false,
 			Timeline{WorkingSeconds: 30 * 60, Segments: []Segment{seg("agent", "developer", "roadmap", 70, -1, "")}}},
 		// Nothing says when a container that is not running stopped.

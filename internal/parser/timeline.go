@@ -48,7 +48,7 @@ func Segments(lines []Line, now time.Time) Timeline {
 		if next.sentBack {
 			timeline.SentBack++
 		}
-		timeline.add(segment(status, next.target), next)
+		timeline.add(segment(status, next.target, next.Since), next)
 	}
 	for _, s := range timeline.Segments {
 		end := s.End
@@ -70,9 +70,9 @@ func Segments(lines []Line, now time.Time) Timeline {
 	return timeline
 }
 
-// segment is the one a factory in this status is in.
-func segment(status Status, target string) Segment {
-	s := Segment{Kind: string(status.State), Start: status.Since}
+// segment is the one a line opens at a time, leaving a factory in this status.
+func segment(status Status, target string, at time.Time) Segment {
+	s := Segment{Kind: string(status.State), Start: at}
 	// The target of a generic step may be its name: the label already says it.
 	if target != roadmap {
 		target = pullRequest.FindString(target)
