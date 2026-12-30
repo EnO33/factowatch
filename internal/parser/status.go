@@ -59,8 +59,10 @@ type event struct {
 // protocols may be mixed. The state is Unknown when no line is recognised.
 func Parse(lines []Line) Status {
 	status := Status{State: Unknown}
-	var current, failing string // the targets of the work and of the last error
-	var step string             // the step of the work
+	// The targets of the work and of the last error. Only the end of a log is read,
+	// so the mission may be missing: the work is then about the roadmap.
+	current, failing := roadmap, ""
+	var step string // the step of the work
 	for _, line := range lines {
 		text := strings.TrimSuffix(line.Text, "\r")
 		next, ok := generic(text, line.At, status.State, step)

@@ -63,6 +63,11 @@ func TestErrorsLastUntilTheirTargetProgresses(t *testing.T) {
 		{"a warning about a review belongs to the pull request", []string{review, reviewed, noEffect, other, done}, 2},
 		{"a warning about a review ends with its merge", []string{review, reviewed, noEffect, merged}, -1},
 		{"an idle summary is not progress", []string{implement, failed, "nothing to do"}, 1},
+		{"a failure without its mission, then an agent on the roadmap", []string{failed, implement, done}, -1},
+		{"a failure without its mission, then a merge", []string{failed, merged8}, -1},
+		{"a failure without its mission, then an agent and a merge", []string{failed, implement, done, merged8}, -1},
+		{"a warning without its mission, then an agent on the roadmap", []string{noEffect, implement, done}, -1},
+		{"a warning without its mission, then a merge", []string{noEffect, merged8}, -1},
 
 		{"generic: a run of the step succeeds", []string{broken, build, rest}, -1},
 		{"generic: a run starting is not progress", []string{broken, build}, 0},

@@ -56,3 +56,14 @@ func TestScriptNeverParsesText(t *testing.T) {
 		t.Errorf("app.js uses %s", found)
 	}
 }
+
+// No script runs here, so this reads the source: the age is computed from
+// lastErrorAt and written on the error line.
+func TestScriptShowsTheAgeOfTheError(t *testing.T) {
+	script := get(t, "localhost", "/app.js").Body.String()
+	for _, part := range []string{"minutes(factory.lastErrorAt)", "`last error${age}: "} {
+		if !strings.Contains(script, part) {
+			t.Errorf("app.js does not hold %q", part)
+		}
+	}
+}
