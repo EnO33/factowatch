@@ -1,0 +1,157 @@
+package factory
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/EnO33/factowatch/internal/docker"
+	"github.com/EnO33/factowatch/internal/parser"
+)
+
+var (
+	start   = time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
+	working = []string{"2026-12-30T10:00:00Z [orchestrator] → developer: build it"}
+)
+
+type fake struct {
+	containers []docker.Container
+	logs       []string
+	listErr    error
+	logsErr    error
+}
+
+func (f fake) Containers(context.Context) ([]docker.Container, error) { return f.containers, f.listErr }
+func (f fake) Logs(context.Context, string) ([]string, error)         { return f.logs, f.logsErr }
+
+func list(t *testing.T, src fake, after time.Duration) []Factory {
+	t.Helper()
+	w := Watcher{Source: src, Watch: []string{"named"}, StuckAfter: 45 * time.Minute,
+		Now: func() time.Time { return start.Add(after) }}
+	got, err := w.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func TestDetectionAndName(t *testing.T) {
+	const project = "com.docker.compose.project"
+	tests := []struct {
+		name      string
+		container string
+		labels    map[string]string
+		logs      []string
+		want      string // display name, empty when not a factory
+	}{
+		{"plain container", "db", nil, []string{"ready"}, ""},
+		{"label", "db", map[string]string{"factowatch.enable": "true"}, nil, "db"},
+		{"label not true", "db", map[string]string{"factowatch.enable": "false"}, nil, ""},
+		{"watched", "named", nil, nil, "named"},
+		{"recognised log", "db", nil, working, "db"},
+		{"compose project", "db", map[string]string{project: "shop"}, working, "shop"},
+		{"name label", "db", map[string]string{project: "shop", "factowatch.name": "Shop"}, working, "Shop"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := list(t, fake{
+				containers: []docker.Container{{ID: "a", Name: tt.container, State: "running", Labels: tt.labels}},
+				logs:       tt.logs,
+			}, 0)
+			name := ""
+			if len(got) == 1 {
+				name = got[0].Name
+			}
+			if name != tt.want {
+				t.Errorf("got %+v, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestState(t *testing.T) {
+	checking := []string{"2026-12-30T10:00:00Z [orchestrator] gates on PR #3 (abc)"}
+	waiting := []string{"2026-12-30T10:00:00Z [orchestrator] the factory is waiting for the board: PR #3"}
+	tests := []struct {
+		name   string
+		docker string
+		label  string // factowatch.stuck-after
+		logs   []string
+		after  time.Duration
+		want   parser.State
+	}{
+		{"working", "running", "", working, 45 * time.Minute, parser.Working},
+		{"stuck working", "running", "", working, 46 * time.Minute, Stuck},
+		{"stuck checking", "running", "", checking, 46 * time.Minute, Stuck},
+		{"waiting is never stuck", "running", "", waiting, 24 * time.Hour, parser.Waiting},
+		{"shorter label", "running", "5m", working, 6 * time.Minute, Stuck},
+		{"longer label", "running", "2h", working, time.Hour, parser.Working},
+		{"unreadable label", "running", "soon", working, 46 * time.Minute, Stuck},
+		{"negative label", "running", "-1m", working, time.Minute, parser.Working},
+		{"no log yet", "running", "", nil, 0, parser.Unknown},
+		{"exited", "exited", "", working, time.Hour, Down},
+		{"restarting", "restarting", "", working, 0, Down},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := list(t, fake{
+				containers: []docker.Container{{ID: "a", Name: "named", State: tt.docker,
+					Labels: map[string]string{"factowatch.stuck-after": tt.label}}},
+				logs: tt.logs,
+			}, tt.after)
+			if len(got) != 1 || got[0].State != tt.want {
+				t.Errorf("got %+v, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestDownForgetsTheStep(t *testing.T) {
+	logs := []string{
+		"2026-12-30T10:00:00Z [orchestrator] ✗ PR #3 sent back to changes-requested",
+		working[0],
+	}
+	got := list(t, fake{containers: []docker.Container{{Name: "c", State: "exited"}}, logs: logs}, 0)
+	want := []Factory{{Name: "c", Container: "c", Status: parser.Status{
+		State: Down, LastError: "✗ PR #3 sent back to changes-requested"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+}
+
+func TestUnreadableLogs(t *testing.T) {
+	got := list(t, fake{
+		containers: []docker.Container{{Name: "other", State: "running"}, {Name: "named", State: "running"}},
+		logsErr:    errors.New("logs of x: no driver"),
+	}, 0)
+	want := []Factory{{Name: "named", Container: "named", Status: parser.Status{
+		State: parser.Unknown, LastError: "logs of x: no driver"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+}
+
+func TestListFailures(t *testing.T) {
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	down := errors.New("no daemon")
+	tests := []struct {
+		name string
+		ctx  context.Context
+		src  fake
+		want error
+	}{
+		{"no daemon", context.Background(), fake{listErr: down}, down},
+		{"gave up", cancelled, fake{containers: []docker.Container{{}}, logsErr: context.Canceled}, context.Canceled},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := Watcher{Source: tt.src, Now: time.Now}
+			if _, err := w.List(tt.ctx); !errors.Is(err, tt.want) {
+				t.Errorf("got %v, want %v", err, tt.want)
+			}
+		})
+	}
+}

@@ -35,8 +35,7 @@ var rules = []rule{
 	on(`^✗ (\S+) failed \(.*\)\. Pausing (\d+)s\..*$`, func(m []string, at time.Time) Status {
 		s := Status{State: Failed, Step: m[1], Detail: m[0], LastError: m[0]}
 		if pause, err := time.ParseDuration(m[2] + "s"); err == nil {
-			// encoding/json refuses a year past 9999.
-			if retry := at.Add(pause); retry.Year() <= 9999 {
+			if retry := at.Add(pause); encodes(retry) {
 				s.RetryAt = retry
 			}
 		}
@@ -79,6 +78,13 @@ func Orchestrator(lines []string) Status {
 	return status
 }
 
+// encodes reports whether t can be written as JSON. Not every time can: parsing
+// accepts a zone offset of 24 hours, and adding a pause can pass the year 9999.
+func encodes(t time.Time) bool {
+	_, err := t.MarshalJSON()
+	return err == nil
+}
+
 // apply returns the status after one line. Unrecognised lines change nothing.
 func apply(prev Status, line string) Status {
 	parts := orchestratorLine.FindStringSubmatch(line)
@@ -86,7 +92,7 @@ func apply(prev Status, line string) Status {
 		return prev
 	}
 	at, err := time.Parse(time.RFC3339, parts[1])
-	if err != nil || (prev.State == Waiting && idleSummary.MatchString(parts[2])) {
+	if err != nil || !encodes(at) || (prev.State == Waiting && idleSummary.MatchString(parts[2])) {
 		return prev
 	}
 	for _, r := range rules {

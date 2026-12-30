@@ -19,11 +19,11 @@ const (
 
 // Status is the situation of a factory according to its log.
 type Status struct {
-	State  State
-	Step   string // agent, pull request or cause of a pause
-	Detail string
+	State  State  `json:"state"`
+	Step   string `json:"step,omitempty"` // agent, pull request or cause of a pause
+	Detail string `json:"detail,omitempty"`
 	// Since is when the factory entered the current state or step.
-	Since     time.Time
-	RetryAt   time.Time // zero unless the factory announced a retry
-	LastError string    // latest failure or warning, kept after the factory moves on
+	Since     time.Time `json:"since,omitzero"`
+	RetryAt   time.Time `json:"retryAt,omitzero"`    // zero unless the factory announced a retry
+	LastError string    `json:"lastError,omitempty"` // latest failure or warning, kept after the factory moves on
 }

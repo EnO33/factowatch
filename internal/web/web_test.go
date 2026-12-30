@@ -1,27 +1,70 @@
 package web
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/EnO33/factowatch/internal/factory"
+	"github.com/EnO33/factowatch/internal/parser"
 )
 
 func TestHandler(t *testing.T) {
+	one := func(context.Context) ([]factory.Factory, error) {
+		return []factory.Factory{{Name: "shop", Container: "c",
+			Status: parser.Status{State: parser.Idle}}}, nil
+	}
+	broken := func(context.Context) ([]factory.Factory, error) { return nil, errors.New("no daemon") }
+	unencodable := func(context.Context) ([]factory.Factory, error) {
+		return []factory.Factory{{Status: parser.Status{Since: time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)}}}, nil
+	}
+	const (
+		get      = http.MethodGet
+		local    = "127.0.0.1:8080"
+		refused  = "Method Not Allowed\n"
+		notLocal = "host is not local\n"
+		body     = `[{"name":"shop","container":"c","state":"idle"}]` + "\n"
+	)
 	tests := []struct {
-		name, method, path string
-		status             int
-		body               string
+		name, method, host, path string
+		list                     Lister
+		status                   int
+		body                     string
 	}{
-		{"health", http.MethodGet, "/healthz", http.StatusOK, "ok\n"},
-		{"health is read only", http.MethodPost, "/healthz", http.StatusMethodNotAllowed, "Method Not Allowed\n"},
-		{"unknown path", http.MethodGet, "/nope", http.StatusNotFound, "404 page not found\n"},
+		{"health", get, local, "/healthz", one, http.StatusOK, "ok\n"},
+		{"health is read only", http.MethodPost, local, "/healthz", one, http.StatusMethodNotAllowed, refused},
+		{"unknown path", get, local, "/nope", one, http.StatusNotFound, "404 page not found\n"},
+		{"factories", get, local, "/api/factories", one, http.StatusOK, body},
+		{"factories are read only", http.MethodPost, local, "/api/factories", one, http.StatusMethodNotAllowed, refused},
+		{"no daemon", get, local, "/api/factories", broken, http.StatusBadGateway, "no daemon\n"},
+		{"unencodable answer", get, local, "/api/factories", unencodable, http.StatusInternalServerError,
+			"encode factories: json: error calling MarshalJSON for type *time.Time: " +
+				"year outside of range [0,9999]\n"},
+		{"localhost", get, "localhost:9000", "/api/factories", one, http.StatusOK, body},
+		{"localhost without port", get, "LocalHost", "/api/factories", one, http.StatusOK, body},
+		{"IPv6 loopback", get, "[::1]:8080", "/api/factories", one, http.StatusOK, body},
+		{"IPv6 loopback without port", get, "[::1]", "/api/factories", one, http.StatusOK, body},
+		{"rebound name", get, "evil.example:8080", "/api/factories", one, http.StatusForbidden, notLocal},
+		{"name ending in localhost", get, "evil.localhost.example", "/api/factories", one, http.StatusForbidden, notLocal},
+		{"other address", get, "192.168.1.2:8080", "/api/factories", one, http.StatusForbidden, notLocal},
+		{"no host", get, "", "/healthz", one, http.StatusForbidden, notLocal},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(tt.method, tt.path, nil)
+			req.Host = tt.host
 			rec := httptest.NewRecorder()
-			Handler().ServeHTTP(rec, httptest.NewRequest(tt.method, tt.path, nil))
+			Handler(tt.list).ServeHTTP(rec, req)
 			if rec.Code != tt.status || rec.Body.String() != tt.body {
 				t.Errorf("got %d %q, want %d %q", rec.Code, rec.Body, tt.status, tt.body)
+			}
+			kind := rec.Header().Get("Content-Type")
+			if isJSON := strings.HasPrefix(tt.body, "["); isJSON != (kind == "application/json") {
+				t.Errorf("content type %q", kind)
 			}
 		})
 	}

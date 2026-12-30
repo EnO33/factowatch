@@ -7,30 +7,84 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseFlags(t *testing.T) {
+	defaults := config{listen: "127.0.0.1:8080", dockerSock: "/var/run/docker.sock", stuckAfter: 45 * time.Minute}
 	tests := []struct {
-		name   string
-		args   []string
-		listen string
-		err    error
+		name string
+		args []string
+		want config
+		err  error
 	}{
-		{"loopback by default", nil, "127.0.0.1:8080", nil},
-		{"listen", []string{"--listen", "127.0.0.1:9000"}, "127.0.0.1:9000", nil},
-		{"help", []string{"-h"}, "", flag.ErrHelp},
-		{"unknown flag", []string{"--nope"}, "", errUsage},
-		{"stray argument", []string{"serve"}, "", errUsage},
+		{"defaults", nil, defaults, nil},
+		{"all flags", []string{"--listen", "127.0.0.1:9000", "--docker-sock", "/tmp/d.sock",
+			"--stuck-after", "1h", "--watch", "a", "--watch", "b"},
+			config{"127.0.0.1:9000", "/tmp/d.sock", []string{"a", "b"}, time.Hour}, nil},
+		{"help", []string{"-h"}, config{}, flag.ErrHelp},
+		{"unknown flag", []string{"--nope"}, config{}, errUsage},
+		{"stray argument", []string{"serve"}, config{}, errUsage},
+		{"no delay", []string{"--stuck-after", "0s"}, config{}, errUsage},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg, err := parseFlags(tt.args, io.Discard)
-			if !errors.Is(err, tt.err) || cfg.listen != tt.listen {
-				t.Errorf("got %q, %v, want %q, %v", cfg.listen, err, tt.listen, tt.err)
+			if !errors.Is(err, tt.err) || !reflect.DeepEqual(cfg, tt.want) {
+				t.Errorf("got %+v, %v, want %+v, %v", cfg, err, tt.want, tt.err)
 			}
 		})
+	}
+}
+
+// The handler of the command, reading a fake Docker with two factories that
+// show themselves and one that only --watch names.
+func TestFactoriesFromDocker(t *testing.T) {
+	// t.TempDir can exceed the length a socket path is limited to.
+	dir, err := os.MkdirTemp("", "fw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "docker.sock")
+	ln, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			t.Errorf("method %s", r.Method)
+		}
+		switch r.URL.Path {
+		case "/containers/json":
+			_, _ = io.WriteString(w, `[{"Id":"a","Names":["/one"],"State":"running"},
+				{"Id":"b","Names":["/two"],"State":"exited","Labels":{"factowatch.enable":"true"}},
+				{"Id":"c","Names":["/db"],"State":"running"}]`)
+		case "/containers/a/logs":
+			_, _ = io.WriteString(w, "2026-12-30T10:00:00Z [orchestrator] nothing to do\n")
+		default:
+			_, _ = io.WriteString(w, "ready\n")
+		}
+	}))
+	fake.Listener.Close()
+	fake.Listener = ln
+	fake.Start()
+	t.Cleanup(fake.Close)
+
+	req := httptest.NewRequest(http.MethodGet, "http://localhost/api/factories", nil)
+	rec := httptest.NewRecorder()
+	handler(config{dockerSock: socket, watch: []string{"db"}, stuckAfter: time.Hour}).ServeHTTP(rec, req)
+	const want = `[{"name":"one","container":"one","state":"idle","since":"2026-12-30T10:00:00Z"},` +
+		`{"name":"two","container":"two","state":"down"},` +
+		`{"name":"db","container":"db","state":"unknown"}]` + "\n"
+	if rec.Code != http.StatusOK || rec.Body.String() != want {
+		t.Errorf("got %d %s, want %s", rec.Code, rec.Body, want)
 	}
 }
 
@@ -41,7 +95,7 @@ func TestServeUntilCancelled(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, ln) }()
+	go func() { done <- serve(ctx, ln, handler(config{})) }()
 
 	res, err := http.Get("http://" + ln.Addr().String() + "/healthz")
 	if err != nil {
@@ -63,7 +117,7 @@ func TestServeReportsListenerFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	ln.Close()
-	if err := serve(context.Background(), ln); !errors.Is(err, net.ErrClosed) {
+	if err := serve(context.Background(), ln, handler(config{})); !errors.Is(err, net.ErrClosed) {
 		t.Errorf("got %v, want %v", err, net.ErrClosed)
 	}
 }
