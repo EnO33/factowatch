@@ -80,9 +80,9 @@ func TestFactoriesFromDocker(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "http://localhost/api/factories", nil)
 	rec := httptest.NewRecorder()
 	handler(config{dockerSock: socket, watch: []string{"db"}, stuckAfter: time.Hour}).ServeHTTP(rec, req)
-	const want = `[{"name":"one","container":"one","state":"idle","since":"2026-12-30T10:00:00Z"},` +
-		`{"name":"two","container":"two","state":"down"},` +
-		`{"name":"db","container":"db","state":"unknown"}]` + "\n"
+	const want = `[{"name":"db","container":"db","state":"unknown"},` +
+		`{"name":"one","container":"one","state":"idle","since":"2026-12-30T10:00:00Z"},` +
+		`{"name":"two","container":"two","state":"down"}]` + "\n"
 	if rec.Code != http.StatusOK || rec.Body.String() != want {
 		t.Errorf("got %d %s, want %s", rec.Code, rec.Body, want)
 	}
