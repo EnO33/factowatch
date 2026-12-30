@@ -60,6 +60,8 @@ the roadmap.
 
 A generic line that names no pull request and repeats the step of the last `working` or `checking`
 line stays on the target of that work.
+An `idle` right after `working` or `checking` ends that run: it is about the target of the run,
+whatever its own `step` or `detail` says.
 
 It disappears when a later line shows progress on the same target:
 

@@ -80,6 +80,10 @@ func TestErrorsLastUntilTheirTargetProgresses(t *testing.T) {
 		{"generic: a failure repeating its step, then checks on the pull request", []string{onPR, qaRed, qaCheck}, -1},
 		{"generic: a failure repeating its step, then another pull request", []string{onPR, qaRed, qaOnPR8, qaRest}, 1},
 		{"generic: a failure naming another step is about that step", []string{onPR, broken, onPR, rest}, 1},
+		{"generic: the run ends naming a pull request", []string{broken, build, `{"state":"idle","detail":"opened PR #12"}`}, -1},
+		{"generic: the run ends naming another step", []string{broken, build, `{"state":"idle","step":"done"}`}, -1},
+		{"generic: the run ends naming a failed pull request", []string{`{"state":"failed","step":"qa","detail":"PR #7 red"}`, build, `{"state":"idle","detail":"built, next is PR #7"}`}, 0},
+		{"generic: a failure repeating the step of checks", []string{qaCheck, qaRed, qaCheck}, -1},
 		{"generic: a step said at rest does not take the pull request", []string{onPR, `{"state":"idle","step":"build"}`, broken, check}, -1},
 	}
 	for _, tt := range tests {

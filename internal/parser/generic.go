@@ -30,16 +30,20 @@ func generic(line string, at time.Time, prev State, step string) (event, bool) {
 	if said.State == Failed {
 		status.LastError = said.Detail
 	}
-	target := pullRequest.FindString(said.Step + " " + said.Detail)
-	// Repeating the step of the work is still being about its target.
-	if target == "" && said.Step != step {
-		target = said.Step
-	}
 	// The protocol has no word for success: a run that ends without failing is one.
-	ran := prev == Working || prev == Checking
+	ends := said.State == Idle && (prev == Working || prev == Checking)
+	// The end of a run is about the target of that run, whatever it says: no target here.
+	var target string
+	if !ends {
+		target = pullRequest.FindString(said.Step + " " + said.Detail)
+		// Repeating the step of the work is still being about its target.
+		if target == "" && said.Step != step {
+			target = said.Step
+		}
+	}
 	return event{
 		Status:   status,
 		target:   target,
-		progress: said.State == Checking || said.State == Idle && ran,
+		progress: said.State == Checking || ends,
 	}, true
 }
