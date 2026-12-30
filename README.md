@@ -105,4 +105,4 @@ main process or one it starts. A container that has exited shows as `down`.
 - [x] M7 Packaging
 - [x] M8 README
 - [x] M9a Showcase page
-- [ ] M9b Releases
+- [x] M9b Releases
