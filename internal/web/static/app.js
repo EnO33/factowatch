@@ -389,25 +389,99 @@ wide.addEventListener('change', () => {
   openPanel();
 });
 
-// The size is remembered by the browser. One that refuses storage starts compact.
+// The choices the browser remembers. One that refuses storage starts without
+// them, and the page works all the same.
+function remembered(key) {
+  try {
+    return localStorage.getItem(key) === 'true';
+  } catch (error) {
+    console.warn(`${key} not read`, error);
+    return false;
+  }
+}
+
+function remember(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch (error) {
+    console.warn(`${key} not saved`, error);
+  }
+}
+
 const large = document.getElementById('large');
 function resize() {
   document.documentElement.classList.toggle('large', large.checked);
 }
-try {
-  large.checked = localStorage.getItem('large') === 'true';
-} catch (error) {
-  console.warn('size not read', error);
-}
+large.checked = remembered('large');
 resize();
 large.addEventListener('change', () => {
   resize();
-  try {
-    localStorage.setItem('large', large.checked);
-  } catch (error) {
-    console.warn('size not saved', error);
-  }
+  remember('large', large.checked);
 });
+
+// Browser notifications: a factory is told of when it enters one of these states.
+const alerting = ['waiting', 'failed', 'stuck'];
+const notify = document.getElementById('notify');
+let wanted = remembered('notify');
+let possible = true; // until the browser refuses to show one
+let seen = null; // the last known state of each factory, none before the first answer
+
+function notifying() {
+  return possible && wanted && window.Notification?.permission === 'granted';
+}
+
+function label() {
+  if (!window.Notification) return; // the button stays hidden
+  let news = notifying() ? 'on' : 'off';
+  if (Notification.permission === 'denied') news = 'blocked by the browser';
+  if (!possible) news = 'not possible in this browser';
+  notify.textContent = `Notify me: ${news}`;
+  notify.hidden = false;
+}
+
+notify.addEventListener('click', async () => {
+  if (notifying()) {
+    wanted = false;
+  } else {
+    await Notification.requestPermission();
+    wanted = Notification.permission === 'granted';
+  }
+  remember('notify', wanted);
+  label();
+});
+
+function tell(factory) {
+  try {
+    // The tag makes one notification of an entry, however many tabs are open.
+    const note = new Notification(`${factory.name} is ${factory.state}`, {
+      body: factory.detail || factory.step,
+      tag: [factory.container, factory.state, factory.since].join(' '),
+    });
+    note.onclick = () => {
+      window.focus();
+      location.hash = new URLSearchParams({ factory: factory.container });
+      note.close();
+    };
+  } catch (error) {
+    // Most mobile browsers only let a service worker show one.
+    console.warn('notification not shown', error);
+    possible = false;
+  }
+}
+
+function announce(factories) {
+  const first = seen === null;
+  seen ??= new Map();
+  for (const factory of factories) {
+    const { container, state } = factory;
+    const entered = alerting.includes(state) && seen.get(container) !== state;
+    if (entered && !first && notifying()) tell(factory);
+    if (state !== 'unknown') seen.set(container, state);
+  }
+  label();
+}
+
+label();
 
 async function refresh() {
   const notice = document.getElementById('notice');
@@ -420,6 +494,7 @@ async function refresh() {
     problem = '';
     update(list, factories.map((factory) => card(factory, opener(factory))));
     summarise(factories);
+    announce(factories);
     list.classList.remove('outdated');
     summary.classList.remove('outdated');
     notice.textContent = factories.length ? '' : 'No factory found.';

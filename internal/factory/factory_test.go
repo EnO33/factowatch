@@ -317,3 +317,34 @@ func TestTimelineOfAFactory(t *testing.T) {
 		})
 	}
 }
+
+// The label names the repository before the log does. It is as untrusted as a
+// log: a value that is not owner/name gives no repository, so no link.
+func TestRepositoryLabel(t *testing.T) {
+	started := logLines("2026-12-30T10:00:00Z [orchestrator] starting (repo=o/logged, wip=1)")
+	tests := []struct {
+		name, state, label, want string
+		logs                     []parser.Line
+	}{
+		{"from the log", "running", "", "o/logged", started},
+		{"label over the log", "running", "o/labelled", "o/labelled", started},
+		{"label alone", "running", "o/labelled", "o/labelled", nil},
+		{"label of a stopped factory", "exited", "o/labelled", "o/labelled", nil},
+		{"a URL", "running", "https://evil.example/r", "", started},
+		{"a parent path", "running", "o/..", "", started},
+		{"a query", "running", "o/r?x=1", "", started},
+		{"a second line", "running", "o/r\nevil", "", started},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := list(t, fake{
+				containers: []docker.Container{{Name: "named", State: tt.state,
+					Labels: map[string]string{"factowatch.repo": tt.label}}},
+				logs: tt.logs,
+			}, 0)
+			if len(got) != 1 || got[0].Repo != tt.want {
+				t.Errorf("got %+v, want %q", got, tt.want)
+			}
+		})
+	}
+}

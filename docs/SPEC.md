@@ -105,11 +105,14 @@ an agent whose name is not a step. In the generic protocol it goes away on a `st
 name, on `paused` without a known step and on an `idle` that does not end a run. A `down` factory shows no pipeline.
 
 ## Links
-The repository is the `R` of the last `starting (repo=R, wip=N)` line read, kept only when it has
-the form `owner/name` of GitHub. The generic protocol does not name one. When it is known, each
+The repository is the label `factowatch.repo` of the container, else the `R` of the last
+`starting (repo=R, wip=N)` line read, kept only when it has the form `owner/name` of GitHub. A
+label of another form gives no repository, whatever the log says. The generic protocol does not
+name one. When it is known, each
 `#N` in the step, detail and last error of a card links to `https://github.com/R/issues/N`, which
 GitHub redirects for a pull request. A `#N` that follows a letter, a digit, `_`, `/` or `&` stays
-text. Without a repository, or when the `starting` line is older than the lines read, nothing links.
+text. Without a repository, nothing links: without the label, that is also the case when the `starting`
+line is older than the lines read.
 
 ## At a glance
 Above the cards, the page counts the factories in each state, `stuck`, `failed`, `waiting` and

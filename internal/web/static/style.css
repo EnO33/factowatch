@@ -64,7 +64,7 @@ body {
   font: 1rem/1.4 system-ui, sans-serif;
 }
 
-h1 { margin: 0; font-size: 1.1rem; }
+h1 { margin: 0 auto 0 0; font-size: 1.1rem; }
 h2 { margin: 0; font-size: var(--name); line-height: 1.15; }
 p { margin: var(--line) 0 0; }
 header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--gap); }

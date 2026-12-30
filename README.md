@@ -70,8 +70,11 @@ the pipeline its log has named: any agent, then developer, reviewer, security, s
 gates and merge, with the current one highlighted, or only marked when the factory is idle ([rules](docs/SPEC.md#pipeline)).
 The page is compact; the `Large` box gives larger sizes for a wall screen and the browser
 remembers it ([sizes](docs/SPEC.md#sizes)). It refreshes every 5 s and follows the light or
-dark setting of the browser. When the orchestrator log has said its repository, the `#N` of pull requests and issues on a card
-link to GitHub ([rules](docs/SPEC.md#links)).
+dark setting of the browser. When the repository is known, from the label `factowatch.repo` or the orchestrator log, the `#N` of
+pull requests and issues on a card link to GitHub ([rules](docs/SPEC.md#links)).
+The `Notify me` button turns on browser notifications, after the browser has asked for permission:
+one when a factory enters `waiting`, `failed` or `stuck` while the page is open, and a click on it
+opens that factory. The browser remembers the choice. Most mobile browsers cannot show them.
 A click on a card, or Enter on its name, opens a panel with that card. In a window at least 60rem
 wide (960 px by default) the panel sits beside the cards, which reflow into the remaining width, and
 another card can be opened without closing it. Narrower, it covers the page. Escape or the Close button closes it, and the address (`#factory=<container>`)
@@ -109,8 +112,8 @@ go run ./cmd/factowatch --stuck-after 1h            # default 45m
 go run ./cmd/factowatch --demo                      # fake factories, no Docker needed
 ```
 
-The container labels `factowatch.name` and `factowatch.stuck-after` set the display name and
-the delay of one factory. Requests whose `Host` is not `localhost` or a loopback address are refused.
+The container labels `factowatch.name`, `factowatch.stuck-after` and `factowatch.repo`
+(`owner/name`) set the display name, the delay and the GitHub repository of one factory. Requests whose `Host` is not `localhost` or a loopback address are refused.
 
 ## Report from any factory
 
@@ -156,7 +159,7 @@ as its main process or one it starts. A container that has exited shows as `down
 - [x] M15c Dynamic agents
 - [x] M16a Timeline data
 - [x] M16b Timeline in the panel
-- [ ] M17 Notifications and links
+- [x] M17 Notifications and links
 - [ ] M18 Write protection
 - [ ] M19 Container actions
 - [ ] M20 GitHub client
