@@ -278,3 +278,23 @@ func TestHistory(t *testing.T) {
 		})
 	}
 }
+
+func TestHistoryTooLarge(t *testing.T) {
+	var asked []string
+	client := fakeDocker(t, func(w http.ResponseWriter, r *http.Request) {
+		tail := r.URL.Query().Get("tail")
+		asked = append(asked, tail)
+		if tail != "2500" {
+			_, _ = io.WriteString(w, strings.Repeat("x", maxBody+1))
+			return
+		}
+		_, _ = io.WriteString(w, "2026-12-30T10:00:00Z a\n")
+	})
+	lines, err := client.History(context.Background(), "aaa", time.Unix(0, 0))
+	if err != nil || len(lines) != 1 || lines[0].Text != "a" {
+		t.Errorf("got %d lines, %v", len(lines), err)
+	}
+	if want := []string{"10000", "5000", "2500"}; !reflect.DeepEqual(asked, want) {
+		t.Errorf("asked for %v, want %v", asked, want)
+	}
+}

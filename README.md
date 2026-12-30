@@ -83,7 +83,8 @@ The same list is available as JSON.
 So is the timeline of one listed factory, over the last 24 hours or `since` a given time: what it did
 and when (agent, gates, waiting, paused, failed, idle), with the time working, the time waiting for
 you and the pull requests merged and sent back. It starts at the first line that says what the
-factory does, and reads at most the last 10000 lines. The page does not show it.
+factory does, and reads at most the last 10000 lines,
+fewer when they exceed 16 MiB. The page does not show it.
 The log of one listed factory can be followed as Server-Sent Events, its last 200 lines then each
 new one, with ANSI escape sequences removed.
 A container is listed if it has the label `factowatch.enable=true`, is named with `--watch`,

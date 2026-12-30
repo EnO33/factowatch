@@ -34,8 +34,8 @@ the timeline and the logs.
   only (Docker `since` parameter). Nothing is stored.
 - A segment: kind (agent, gates, waiting, paused, failed, idle), label, target, start, end, outcome.
 - The answer is `{"segments":[...],"workingSeconds":0,"waitingSeconds":0,"merged":0,"sentBack":0}`,
-  oldest segment first. Only the last 10000 lines since that time are read. Time working is the
-  agent and gates segments.
+  oldest segment first. Only the last 10000 lines since that time are read,
+  fewer when they exceed 16 MiB. Time working is the agent and gates segments.
 - The last segment has no end. It counts until now, or not at all when the container is not
   running: the log does not say when it stopped.
 - An outcome is `done`, `no effect`, `merged`, `sent back`, `blocked` or `failed`, and is left out
