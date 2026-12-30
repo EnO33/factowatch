@@ -114,9 +114,11 @@ needs a token in `FACTOWATCH_GITHUB_TOKEN_<OWNER>` (upper case, `-` becomes `_`)
 and write, and Pull requests read and write for a retry. The confirmation names the repository, which each request sends as `{"repo":"owner/name"}`:
 if the factory names another one by then, nothing is written. `GET /api/factories/NAME/halt` says
 whether it is halted.
-A blocked pull request can be retried the same way, through the API only: the page has no button for
-it. When a factory of a repository named with `--repo` is `waiting` on a pull request,
-`GET /api/factories/NAME/retry` gives its title and last comments, and a protected `POST` to the
+A blocked pull request can be retried the same way. When a factory of a repository named with
+`--repo` is `waiting` on a pull request, its panel shows the title and last comments, a field for
+your decision and a `Retry` button, which asks for a confirmation. The typed text stays through the
+refreshes of the page and a reload of the tab. In `--demo --allow-actions`, try it on
+`demo-waiting`. Behind the page, `GET /api/factories/NAME/retry` gives its title and last comments, and a protected `POST` to the
 action `retry` with `{"repo":"owner/name","pr":7,"text":"..."}` posts the text as it is, then
 replaces `status:blocked` by `status:in-review`, or removes `blocked`
 ([rules](docs/SPEC-interactive.md#retry-a-blocked-pull-request)).
@@ -195,6 +197,6 @@ as its main process or one it starts. A container that has exited shows as `down
 - [x] M21a Factory pause and resume, server
 - [x] M21b Factory pause and resume in the panel
 - [x] M22a Retry a blocked PR, server
-- [ ] M22b Retry a blocked PR in the panel
+- [x] M22b Retry a blocked PR in the panel
 - [ ] M23 Deployment and docs
 - [ ] M24 Hardening
