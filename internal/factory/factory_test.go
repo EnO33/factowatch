@@ -215,3 +215,12 @@ type byID struct {
 
 func (b byID) Containers(context.Context) ([]docker.Container, error)   { return b.containers, nil }
 func (b byID) Logs(_ context.Context, id string) ([]parser.Line, error) { return b.logs[id], nil }
+
+// The last error of a stopped factory still names pull requests to link to.
+func TestDownKeepsTheRepository(t *testing.T) {
+	logs := logLines("2026-12-30T10:00:00Z [orchestrator] starting (repo=o/r, wip=1)")
+	got := list(t, fake{containers: []docker.Container{{Name: "c", State: "exited"}}, logs: logs}, 0)
+	if len(got) != 1 || got[0].Repo != "o/r" {
+		t.Errorf("got %+v, want the repository o/r", got)
+	}
+}

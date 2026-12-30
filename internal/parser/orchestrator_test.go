@@ -31,7 +31,7 @@ func TestOrchestratorRows(t *testing.T) {
 		message string
 		want    Status
 	}{
-		{"starting (repo=EnO33/factowatch, wip=1)", Status{State: Idle, Detail: "EnO33/factowatch"}},
+		{"starting (repo=EnO33/factowatch, wip=1)", Status{State: Idle, Detail: "EnO33/factowatch", Repo: "EnO33/factowatch"}},
 		{"→ developer: Mission: fix PR #7.", Status{State: Working, Step: "developer", Detail: "Mission: fix PR #7."}},
 		{"✓ reviewer (log: /tmp/1-reviewer.json)", Status{State: Idle, Step: "reviewer"}},
 		{failed, Status{State: Failed, Step: "developer", Detail: failed, LastError: failed, RetryAt: at(30)}},

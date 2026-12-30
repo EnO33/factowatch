@@ -13,6 +13,24 @@ function minutes(since) {
   return total < 60 ? `${total} min` : `${Math.floor(total / 60)} h ${total % 60} min`;
 }
 
+// The text, its #N linked to the pull request or issue N of the repository. The
+// host of a link is written here: nothing read can change it. A #N after a word
+// or a slash, as in other/repo#5, is left as text.
+function linked(node, repo) {
+  if (!repo) return node;
+  const parts = node.textContent.split(/(?<![\w/&])(#\d+)\b/);
+  node.replaceChildren(...parts.map((part, i) => {
+    if (i % 2 === 0) return part; // appended as a text node
+    const link = document.createElement('a');
+    link.href = `https://github.com/${repo}/issues/${part.slice(1)}`; // GitHub redirects to a pull request
+    link.textContent = part;
+    link.target = '_blank';
+    link.rel = 'noreferrer';
+    return link;
+  }));
+  return node;
+}
+
 // The steps of the pipeline the factory has logged, the current one marked.
 function pipeline(steps, current) {
   const list = element('ol', 'pipeline', '');
@@ -52,18 +70,21 @@ function card(factory) {
   const add = (tag, className, text) => {
     if (text) node.append(element(tag, className, text));
   };
+  const addLinked = (className, text) => {
+    if (text) node.append(linked(element('p', className, text), factory.repo));
+  };
   add('h2', 'name', factory.name);
   add('p', 'state', factory.state);
   if (factory.pipeline) node.append(pipeline(factory.pipeline, factory.stage));
-  add('p', 'step', factory.step);
+  addLinked('step', factory.step);
   if (factory.since) {
     const prefix = factory.state === 'stuck' ? 'no progress for' : 'for';
     add('p', 'duration', `${prefix} ${minutes(factory.since)}`);
   }
   if (factory.retryAt) add('p', 'retry', `retry at ${new Date(factory.retryAt).toLocaleTimeString()}`);
-  if (factory.detail !== factory.lastError) add('p', 'detail', factory.detail);
+  if (factory.detail !== factory.lastError) addLinked('detail', factory.detail);
   const age = factory.lastErrorAt ? ` (${minutes(factory.lastErrorAt)} ago)` : '';
-  add('p', 'error', factory.lastError && `last error${age}: ${factory.lastError}`);
+  addLinked('error', factory.lastError && `last error${age}: ${factory.lastError}`);
   return node;
 }
 
@@ -75,7 +96,11 @@ async function refresh() {
     const response = await fetch('api/factories', { signal: AbortSignal.timeout(30000) });
     if (!response.ok) throw new Error(await response.text());
     const factories = await response.json();
-    list.replaceChildren(...factories.map(card));
+    // Unchanged cards stay: replacing them would take the focus from a link.
+    const cards = factories.map(card);
+    if (cards.length !== list.children.length || cards.some((node, i) => !node.isEqualNode(list.children[i]))) {
+      list.replaceChildren(...cards);
+    }
     summarise(factories);
     list.classList.remove('outdated');
     summary.classList.remove('outdated');

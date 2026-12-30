@@ -27,6 +27,8 @@ type Status struct {
 	State  State  `json:"state"`
 	Step   string `json:"step,omitempty"` // agent, pull request or cause of a pause
 	Detail string `json:"detail,omitempty"`
+	// Repo is the GitHub repository, as owner/name, if the log has said it.
+	Repo string `json:"repo,omitempty"`
 	// Since is when the factory entered the current state or step.
 	Since   time.Time `json:"since,omitzero"`
 	RetryAt time.Time `json:"retryAt,omitzero"` // zero unless the factory announced a retry
@@ -61,6 +63,7 @@ type event struct {
 	merged   bool   // a pull request was merged, which also moves the roadmap forward
 	stage    string // the step of the pipeline the line names, if it names one
 	leaves   bool   // the factory is no longer at any step of the pipeline
+	starts   bool   // the factory starts, saying which repository it works on
 }
 
 // Parse folds log lines, oldest first, into the status of the factory. The two
@@ -71,7 +74,7 @@ func Parse(lines []Line) Status {
 	// so the mission may be missing: the work is then about the roadmap.
 	current, failing := roadmap, ""
 	var step string // the step of the work
-	var stage string
+	var stage, repo string
 	named := map[string]bool{} // the steps of the pipeline the log has named
 	for _, line := range lines {
 		text := strings.TrimSuffix(line.Text, "\r")
@@ -98,9 +101,12 @@ func Parse(lines []Line) Status {
 		case next.leaves:
 			stage = ""
 		}
+		if next.starts {
+			repo = next.Repo
+		}
 		status = enter(status, next.Status)
 	}
-	status.Stage = stage
+	status.Stage, status.Repo = stage, repo
 	for _, s := range pipeline {
 		if named[s] {
 			status.Pipeline = append(status.Pipeline, s)

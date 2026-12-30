@@ -90,6 +90,13 @@ another agent. In the generic
 protocol it goes away on a `step` outside the five, on `paused` and on an `idle` that does not end
 a run. A `down` factory shows no pipeline.
 
+## Links
+The repository is the `R` of the last `starting (repo=R, wip=N)` line read, kept only when it has
+the form `owner/name` of GitHub. The generic protocol does not name one. When it is known, each
+`#N` in the step, detail and last error of a card links to `https://github.com/R/issues/N`, which
+GitHub redirects for a pull request. A `#N` that follows a letter, a digit, `_`, `/` or `&` stays
+text. Without a repository, or when the `starting` line is older than the lines read, nothing links.
+
 ## At a glance
 Above the cards, the page counts the factories in each state, `stuck`, `failed`, `waiting` and
 `down` first; a state with none is left out. The title of the tab and its icon tell when factories

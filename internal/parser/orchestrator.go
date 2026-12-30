@@ -24,9 +24,13 @@ var idleSummary = regexp.MustCompile(`^(?:the factory is idle: (.*)|nothing to d
 // non empty group is the step.
 var stageMessage = regexp.MustCompile(`^(?:[→✓✗⚠] (developer|reviewer|security)[: ]|(gates) on |✓ PR #\d+ (merge)d$|✗ (merge) of )`)
 
+// repository matches the owner/name form of a GitHub repository. A name made of
+// dots only would change the path of a link.
+var repository = regexp.MustCompile(`^[A-Za-z0-9_-]+/\.*[A-Za-z0-9_-][A-Za-z0-9._-]*$`)
+
 var rules = []rule{
 	on(`^starting \(repo=([^,]*), wip=\d+\)$`, func(m []string, _ time.Time) Status {
-		return Status{State: Idle, Detail: m[1]}
+		return Status{State: Idle, Detail: m[1], Repo: repository.FindString(m[1])}
 	}),
 	on(`^→ ([^:]+): (.*)$`, func(m []string, _ time.Time) Status {
 		return Status{State: Working, Step: m[1], Detail: m[2]}
@@ -93,6 +97,7 @@ func orchestrator(line string, prev State) (event, bool) {
 				target:   pullRequest.FindString(m[0]),
 				progress: next.State == Checking || strings.HasPrefix(m[0], "✓ "),
 				merged:   strings.HasPrefix(m[0], "✓ PR #"),
+				starts:   strings.HasPrefix(m[0], "starting "),
 			}
 			if s := stageMessage.FindStringSubmatch(m[0]); s != nil {
 				said.stage = strings.Join(s[1:], "")
