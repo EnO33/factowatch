@@ -35,7 +35,10 @@ var rules = []rule{
 	on(`^✗ (\S+) failed \(.*\)\. Pausing (\d+)s\..*$`, func(m []string, at time.Time) Status {
 		s := Status{State: Failed, Step: m[1], Detail: m[0], LastError: m[0]}
 		if pause, err := time.ParseDuration(m[2] + "s"); err == nil {
-			s.RetryAt = at.Add(pause)
+			// encoding/json refuses a year past 9999.
+			if retry := at.Add(pause); retry.Year() <= 9999 {
+				s.RetryAt = retry
+			}
 		}
 		return s
 	}),
@@ -95,6 +98,9 @@ func apply(prev Status, line string) Status {
 		next.Since = at
 		if next.State == prev.State && (next.Step == "" || next.Step == prev.Step) {
 			next.Since = prev.Since
+			if next.Step == "" {
+				next.Step = prev.Step
+			}
 		}
 		if next.LastError == "" {
 			next.LastError = prev.LastError

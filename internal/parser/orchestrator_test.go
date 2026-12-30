@@ -57,6 +57,7 @@ func TestOrchestratorFold(t *testing.T) {
 		warn   = "⚠ agent had no effect on the roadmap: attempt 1 of 3"
 		huge   = "✗ developer failed (x). Pausing 99999999999999999999s."
 		waited = "the factory is waiting for the board: #7"
+		failed = "✗ developer failed (x). Pausing 1800s."
 	)
 	waiting := Status{State: Waiting, Detail: "#7", Since: at(0)}
 	tests := []struct {
@@ -77,15 +78,29 @@ func TestOrchestratorFold(t *testing.T) {
 		{"last line wins", []string{work, "2026-12-30T10:05:00Z [orchestrator] ✓ developer (log: x)"},
 			Status{State: Idle, Step: "developer", Since: at(5)}},
 		{"repeats do not reset since", []string{wait, "2026-12-30T10:05:00Z [orchestrator] " + waited}, waiting},
+		{"repeats of a named step do not reset since", []string{
+			"2026-12-30T10:00:00Z [orchestrator] factory:halt issue open: paused",
+			"2026-12-30T10:05:00Z [orchestrator] factory:halt issue open: paused",
+		}, Status{State: Paused, Step: "halt", Since: at(0)}},
 		{"a new step resets since", []string{work, "2026-12-30T10:05:00Z [orchestrator] → reviewer: review"},
 			Status{State: Working, Step: "reviewer", Detail: "review", Since: at(5)}},
 		{"a line without a step stays in the same one", []string{block, "2026-12-30T10:05:00Z [orchestrator] " + waited},
-			Status{State: Waiting, Detail: "#7", Since: at(0), LastError: "✗ PR #7: blocked for the board"}},
+			Status{State: Waiting, Step: "PR #7", Detail: "#7", Since: at(0), LastError: "✗ PR #7: blocked for the board"}},
+		{"the same step after a line without one", []string{
+			block,
+			"2026-12-30T10:05:00Z [orchestrator] " + waited,
+			"2026-12-30T10:06:00Z [orchestrator] ✗ PR #7: blocked for the board",
+		}, Status{State: Waiting, Step: "PR #7", Detail: "✗ PR #7: blocked for the board", Since: at(0), LastError: "✗ PR #7: blocked for the board"}},
 		{"idle keeps an earlier waiting", []string{
 			wait,
 			"2026-12-30T10:05:00Z [orchestrator] the factory is idle: roadmap complete",
 			"2026-12-30T10:06:00Z [orchestrator] nothing to do",
 		}, waiting},
+		{"idle replaces any other state", []string{
+			"2026-12-30T10:00:00Z [orchestrator] " + warn,
+			"2026-12-30T10:01:00Z [orchestrator] → developer: build",
+			"2026-12-30T10:05:00Z [orchestrator] nothing to do",
+		}, Status{State: Idle, Since: at(5), LastError: warn}},
 		{"work ends a waiting", []string{wait, "2026-12-30T10:05:00Z [orchestrator] → developer: build"},
 			Status{State: Working, Step: "developer", Detail: "build", Since: at(5)}},
 		{"the last error is remembered", []string{
@@ -94,6 +109,9 @@ func TestOrchestratorFold(t *testing.T) {
 		}, Status{State: Working, Step: "developer", Detail: "build", Since: at(5), LastError: warn}},
 		{"a pause too long to represent has no retry time", []string{"2026-12-30T10:00:00Z [orchestrator] " + huge},
 			Status{State: Failed, Step: "developer", Detail: huge, Since: at(0), LastError: huge}},
+		{"a retry time past year 9999 is dropped", []string{"9999-12-31T23:59:59Z [orchestrator] " + failed},
+			Status{State: Failed, Step: "developer", Detail: failed, LastError: failed,
+				Since: time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)}},
 		{"carriage return from a TTY", []string{work + "\r"},
 			Status{State: Working, Step: "developer", Detail: "build", Since: at(0)}},
 	}
