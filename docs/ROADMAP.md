@@ -17,7 +17,7 @@ One item, one PR. Tick the box in the PR that completes it.
 - [x] **M11 Pipeline view.** Each card shows developer, reviewer, security, gates, merge with the current step highlighted. A step a factory never logs is not shown. Done when `--demo` shows it at every step, light and dark.
 - [x] **M12 At a glance.** Summary header with counts, larger cards filling the width, tab title and favicon reflecting stuck or failed factories. Done when readable from two metres on a desktop screen and on a phone.
 - [x] **M13 Links.** PR and issue numbers link to GitHub when the repository is known from the logs. Done when a log line cannot produce a link outside github.com.
-- [ ] **M14 Detail panel.** Panel, fragment URL, keyboard, phone layout, demo data. Done when every card opens and closes by mouse and keyboard.
+- [x] **M14 Detail panel.** Panel, fragment URL, keyboard, phone layout, demo data. Done when every card opens and closes by mouse and keyboard.
 - [ ] **M15 Live logs.** SSE route, Docker follow, filters, highlight, pause on scroll. Done when closing the panel closes the fake Docker stream in a test.
 - [ ] **M16 Timeline.** Pure segment builder with table tests, route, bar, list, totals. Done when a log starting mid step invents no time.
 - [ ] **M17 Notifications and links.** Browser notifications and repository links. Done when a state change notifies once and a hostile repo value gives no link.

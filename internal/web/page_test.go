@@ -144,18 +144,54 @@ func TestSummaryIsAsLargeAsTheCardState(t *testing.T) {
 	}
 }
 
-// No script runs here, so this reads the source: the only link the script makes
-// starts with a constant that ends the host, whatever a log or the answer holds.
-func TestScriptLinksOnlyToGitHub(t *testing.T) {
+// No script runs here, so this reads the source: a link either starts with a
+// constant that ends the GitHub host or is only a fragment of this page, whatever
+// a log or the answer holds.
+func TestScriptLinksOnlyToGitHubAndToThePage(t *testing.T) {
 	script := get(t, "localhost", "/app.js").Body.String()
-	href := "link.href = `https://github.com/${repo}/issues/${part.slice(1)}`;"
-	if !strings.Contains(script, href) {
-		t.Errorf("app.js does not hold %q", href)
+	for _, href := range []string{
+		"link.href = `https://github.com/${repo}/issues/${part.slice(1)}`;",
+		"open.href = `#factory=${encodeURIComponent(factory.container)}`;",
+	} {
+		if !strings.Contains(script, href) {
+			t.Errorf("app.js does not hold %q", href)
+		}
 	}
-	// Any other way to make or to follow a link.
-	other := regexp.MustCompile(`\.href\b|'href'|element\('a'|createElement\('a'\)|\blocation\b|window\.open`)
-	want := []string{"createElement('a')", ".href", "'href'", "'href'"} // the link, then the favicon
+	// Any other way to make or to follow a link. The fragment is read, and the
+	// address is only rewritten without it.
+	other := regexp.MustCompile(`\.href\b|'href'|element\('a'|createElement\('a'\)|\blocation\.\w+|\blocation *=|window\.open`)
+	want := []string{
+		"createElement('a')", ".href", // to GitHub
+		"createElement('a')", ".href", // to the panel
+		"'href'", "'href'", // the favicon
+		"'href'", // the focused link, found again after a refresh
+		"location.hash", "location.pathname", "location.search",
+	}
 	if found := other.FindAllString(script, -1); !slices.Equal(slices.Sorted(slices.Values(found)), slices.Sorted(slices.Values(want))) {
 		t.Errorf("app.js makes links with %q", found)
+	}
+}
+
+// No script runs here, so this reads the sources: the panel is a modal dialog,
+// which Escape and its button close, and the fragment says which factory it shows.
+func TestPageHasADetailPanel(t *testing.T) {
+	tests := []struct{ path, holds string }{
+		{"/", `<dialog id="panel">`},
+		{"/", `<form method="dialog"><button>Close</button></form>`},
+		{"/app.js", "panel.showModal()"},
+		{"/app.js", "new URLSearchParams(location.hash.slice(1)).get('factory')"},
+		{"/app.js", "addEventListener('hashchange', showPanel)"},
+		{"/app.js", "panel.addEventListener('close'"},
+		{"/app.js", "history.replaceState(null, '', location.pathname + location.search)"},
+		// The whole card is the target of its link, and shows its focus.
+		{"/style.css", "h2 a::after"},
+		{"/style.css", "article:has(h2 a:focus-visible)"},
+		// The panel takes the whole width of a phone.
+		{"/style.css", "width: min(40rem, 100%);"},
+	}
+	for _, tt := range tests {
+		if !strings.Contains(get(t, "localhost", tt.path).Body.String(), tt.holds) {
+			t.Errorf("%s does not hold %q", tt.path, tt.holds)
+		}
 	}
 }
