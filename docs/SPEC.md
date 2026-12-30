@@ -11,6 +11,11 @@ A container is a factory if it has the label `factowatch.enable=true`, is named 
 or its recent logs contain a line one of the parsers recognises. The display name is the label
 `factowatch.name`, else the Compose project, else the container name.
 
+## Address
+The binary listens on `127.0.0.1:8090`, or on the address of `--listen`. `compose.yaml` publishes
+the page on `127.0.0.1:8090`; `FACTOWATCH_PORT` changes that port, never the address. Inside its
+container the binary listens on port 8080.
+
 ## States
 `working`, `checking` (gates), `idle`, `waiting` (needs the human), `paused`, `failed`,
 `stuck` (derived), `down` (container not running), `unknown`.

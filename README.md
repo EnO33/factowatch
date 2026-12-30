@@ -36,10 +36,17 @@ cd factowatch
 docker compose up -d --build
 ```
 
-Then open http://127.0.0.1:8080/. "No factory found." means that no container is recognised yet:
+Then open http://127.0.0.1:8090/. "No factory found." means that no container is recognised yet:
 see [which containers are listed](#what-works-today) and
 [how to report from any factory](#report-from-any-factory).
 `docker compose down` stops it. Until then it also restarts with Docker.
+
+To publish on another port, set `FACTOWATCH_PORT`, in the environment or in a `.env` file next to
+`compose.yaml`:
+
+```sh
+FACTOWATCH_PORT=9000 docker compose up -d
+```
 
 The port is published on 127.0.0.1 only. Keep it so: the page has no authentication and shows
 text from your logs. With a Docker Engine older than 28.0.0, hosts on the same network segment
@@ -77,10 +84,10 @@ To run it without a container, you need the Go version named in `go.mod` and acc
 socket (not needed for `--demo`):
 
 ```sh
-go run ./cmd/factowatch                             # serves on 127.0.0.1:8080
-# the page: open http://127.0.0.1:8080/ in a browser
-curl http://127.0.0.1:8080/healthz                  # ok
-curl http://127.0.0.1:8080/api/factories            # the factories and their state
+go run ./cmd/factowatch                             # serves on 127.0.0.1:8090
+# the page: open http://127.0.0.1:8090/ in a browser
+curl http://127.0.0.1:8090/healthz                  # ok
+curl http://127.0.0.1:8090/api/factories            # the factories and their state
 go run ./cmd/factowatch --listen 127.0.0.1:9000     # another address
 go run ./cmd/factowatch --docker-sock /path/to.sock # another socket
 go run ./cmd/factowatch --watch my-container        # a factory by name, repeatable
@@ -125,7 +132,7 @@ as its main process or one it starts. A container that has exited shows as `down
 - [x] M13 Links
 - [x] M14 Detail panel
 - [x] M13a Compact cards
-- [ ] M13b Default port
+- [x] M13b Default port
 - [ ] M15 Live logs
 - [ ] M16 Timeline
 - [ ] M17 Notifications and links
