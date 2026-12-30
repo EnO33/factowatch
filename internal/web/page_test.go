@@ -135,7 +135,7 @@ func TestPageSummarisesTheStates(t *testing.T) {
 // the state of a card, on every screen.
 func TestSummaryIsAsLargeAsTheCardState(t *testing.T) {
 	style := get(t, "localhost", "/style.css").Body.String()
-	if rule := "#summary, .state { font-size: 2rem; }"; !strings.Contains(style, rule) {
+	if rule := "#summary, .state { font-size: var(--count); }"; !strings.Contains(style, rule) {
 		t.Errorf("style.css does not hold %q", rule)
 	}
 	// A second size further down would win over the shared one.
@@ -188,6 +188,46 @@ func TestPageHasADetailPanel(t *testing.T) {
 		{"/style.css", "article:has(h2 a:focus-visible)"},
 		// The panel takes the whole width of a phone.
 		{"/style.css", "width: min(40rem, 100%);"},
+	}
+	for _, tt := range tests {
+		if !strings.Contains(get(t, "localhost", tt.path).Body.String(), tt.holds) {
+			t.Errorf("%s does not hold %q", tt.path, tt.holds)
+		}
+	}
+}
+
+// No script runs here, so this reads the sources: the page starts compact, the
+// Large box brings the sizes of a wall screen back and the browser remembers it.
+func TestPageHasTwoSizes(t *testing.T) {
+	tests := []struct{ path, holds string }{
+		{"/", `<label><input type="checkbox" id="large"> Large</label>`},
+		{"/app.js", "localStorage.getItem('large')"},
+		{"/app.js", "localStorage.setItem('large'"},
+		{"/app.js", "document.documentElement.classList.toggle('large', large.checked)"},
+		{"/style.css", ":root.large {"},
+		{"/style.css", "--count: 1.1rem;"},
+		{"/style.css", "--count: 2rem;"},
+		{"/style.css", "--scale: clamp(100%, 1.1vw, 150%);"},
+		{"/style.css", "html { font-size: var(--scale); }"},
+	}
+	for _, tt := range tests {
+		if !strings.Contains(get(t, "localhost", tt.path).Body.String(), tt.holds) {
+			t.Errorf("%s does not hold %q", tt.path, tt.holds)
+		}
+	}
+}
+
+// No script runs here, so this reads the sources: an idle factory runs nothing,
+// so its last step is marked and not highlighted, and a step the pipeline
+// already names is not written again under it.
+func TestPipelineOfAnIdleFactory(t *testing.T) {
+	tests := []struct{ path, holds string }{
+		{"/app.js", "pipeline(factory.pipeline, factory.stage, factory.state === 'idle')"},
+		{"/app.js", "item.className = 'last';"},
+		{"/app.js", "element('span', 'unseen', ', last step')"},
+		{"/app.js", "if (factory.step !== factory.stage) addLinked('step', factory.step);"},
+		{"/style.css", ".pipeline .last {"},
+		{"/style.css", ".unseen {"},
 	}
 	for _, tt := range tests {
 		if !strings.Contains(get(t, "localhost", tt.path).Body.String(), tt.holds) {

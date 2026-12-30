@@ -60,7 +60,9 @@ progresses ([rules](docs/SPEC.md#errors-and-warnings)). Stuck, failed and waitin
 come first. Above the cards, the page counts the factories in each state. The title of the
 browser tab and its icon tell when factories are stuck or failed. A card also shows the steps of
 the pipeline (developer, reviewer, security, gates, merge) that its log has named, with the current
-one highlighted ([rules](docs/SPEC.md#pipeline)). It refreshes every 5 s and follows the light or
+one highlighted, or only marked when the factory is idle ([rules](docs/SPEC.md#pipeline)).
+The page is compact; the `Large` box gives larger sizes for a wall screen and the browser
+remembers it ([sizes](docs/SPEC.md#sizes)). It refreshes every 5 s and follows the light or
 dark setting of the browser. When the orchestrator log has said its repository, the `#N` of pull requests and issues on a card
 link to GitHub ([rules](docs/SPEC.md#links)).
 A click on a card, or Enter on its name, opens a panel with that card, at the side or over the whole
@@ -122,6 +124,8 @@ as its main process or one it starts. A container that has exited shows as `down
 - [x] M12 At a glance
 - [x] M13 Links
 - [x] M14 Detail panel
+- [x] M13a Compact cards
+- [ ] M13b Default port
 - [ ] M15 Live logs
 - [ ] M16 Timeline
 - [ ] M17 Notifications and links
