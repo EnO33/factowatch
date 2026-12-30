@@ -33,6 +33,10 @@ func TestErrorsLastUntilTheirTargetProgresses(t *testing.T) {
 		onPR     = `{"state":"working","step":"qa","detail":"PR #7"}`
 		brokenPR = `{"state":"failed","detail":"red"}`
 		otherPR  = `{"state":"checking","step":"qa","detail":"PR #8"}`
+		qaRed    = `{"state":"failed","step":"qa","detail":"red"}`
+		qaCheck  = `{"state":"checking","step":"qa","detail":"PR #7"}`
+		qaOnPR8  = `{"state":"working","step":"qa","detail":"PR #8"}`
+		qaRest   = `{"state":"idle","step":"qa"}`
 	)
 	tests := []struct {
 		name  string
@@ -67,6 +71,11 @@ func TestErrorsLastUntilTheirTargetProgresses(t *testing.T) {
 		{"generic: another step succeeds", []string{broken, deploy, rest}, 0},
 		{"generic: the pull request progresses", []string{onPR, brokenPR, onPR, rest}, -1},
 		{"generic: another pull request progresses", []string{onPR, brokenPR, otherPR}, 1},
+		{"generic: a failure repeating its step, then a run of the pull request", []string{onPR, qaRed, onPR, rest}, -1},
+		{"generic: a failure repeating its step, then checks on the pull request", []string{onPR, qaRed, qaCheck}, -1},
+		{"generic: a failure repeating its step, then another pull request", []string{onPR, qaRed, qaOnPR8, qaRest}, 1},
+		{"generic: a failure naming another step is about that step", []string{onPR, broken, onPR, rest}, 1},
+		{"generic: a step said at rest does not take the pull request", []string{onPR, `{"state":"idle","step":"build"}`, broken, check}, -1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

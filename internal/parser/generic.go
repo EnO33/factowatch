@@ -1,7 +1,6 @@
 package parser
 
 import (
-	"cmp"
 	"encoding/json"
 	"strings"
 	"time"
@@ -9,8 +8,8 @@ import (
 
 // generic reads a line of the protocol any factory can print (docs/SPEC.md). at
 // is the time Docker gives the line: without it nothing can be dated. prev is
-// the state before the line.
-func generic(line string, at time.Time, prev State) (event, bool) {
+// the state before the line, step the one of the work the factory was last on.
+func generic(line string, at time.Time, prev State, step string) (event, bool) {
 	payload, found := strings.CutPrefix(line, "::factowatch:: ")
 	if !found || at.IsZero() || !encodes(at) {
 		return event{}, false
@@ -31,11 +30,16 @@ func generic(line string, at time.Time, prev State) (event, bool) {
 	if said.State == Failed {
 		status.LastError = said.Detail
 	}
+	target := pullRequest.FindString(said.Step + " " + said.Detail)
+	// Repeating the step of the work is still being about its target.
+	if target == "" && said.Step != step {
+		target = said.Step
+	}
 	// The protocol has no word for success: a run that ends without failing is one.
 	ran := prev == Working || prev == Checking
 	return event{
 		Status:   status,
-		target:   cmp.Or(pullRequest.FindString(said.Step+" "+said.Detail), said.Step),
+		target:   target,
 		progress: said.State == Checking || said.State == Idle && ran,
 	}, true
 }

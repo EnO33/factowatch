@@ -55,6 +55,8 @@ said it (`lastErrorAt`).
 Its target is the pull request the line names (`PR #N`). A line that names none is about what the
 factory was working on: for the orchestrator, the pull request of the last mission or else the
 roadmap; for the generic protocol, the pull request named in `step` or `detail`, or else the step.
+A generic line that names no pull request and repeats the step of the last `working` or `checking`
+line stays on the target of that work.
 
 It disappears when a later line shows progress on the same target:
 

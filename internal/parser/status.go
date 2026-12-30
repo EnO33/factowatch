@@ -60,9 +60,10 @@ type event struct {
 func Parse(lines []Line) Status {
 	status := Status{State: Unknown}
 	var current, failing string // the targets of the work and of the last error
+	var step string             // the step of the work
 	for _, line := range lines {
 		text := strings.TrimSuffix(line.Text, "\r")
-		next, ok := generic(text, line.At, status.State)
+		next, ok := generic(text, line.At, status.State, step)
 		if !ok {
 			next, ok = orchestrator(text, status.State)
 		}
@@ -71,7 +72,7 @@ func Parse(lines []Line) Status {
 		}
 		target := cmp.Or(next.target, current)
 		if next.State == Working || next.State == Checking {
-			current = target
+			current, step = target, cmp.Or(next.Step, step)
 		}
 		if next.progress && target == failing || next.merged && failing == roadmap {
 			status.LastError, status.LastErrorAt = "", time.Time{}
