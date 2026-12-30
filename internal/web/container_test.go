@@ -143,10 +143,10 @@ func TestShutdownEndsAnAction(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		shutdown, stop := context.WithCancel(context.Background())
 		defer stop()
-		handler := Handler(shutdown, func(ctx context.Context, _ string, _ factory.Action) (string, error) {
+		handler := Handler(shutdown, &Actions{Do: func(ctx context.Context, _ string, _ factory.Action) (string, error) {
 			<-ctx.Done()
 			return "Alpha", ctx.Err()
-		}, nil, nil, nil)
+		}}, nil, nil, nil)
 		token := tokenTag.FindStringSubmatch(call(handler, http.MethodGet, "/", nil).Body.String())[1]
 		began := time.Now()
 		time.AfterFunc(time.Second, stop)

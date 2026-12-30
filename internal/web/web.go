@@ -36,10 +36,17 @@ type Opener func(ctx context.Context, id string) (factory.Tail, error)
 // factory.ErrUnknown.
 type Historian func(ctx context.Context, id string, since time.Time) (parser.Timeline, error)
 
+// Actions is what the write routes need: what does an action, and what says
+// whether a factory is halted.
+type Actions struct {
+	Do     Actor
+	Halted func(ctx context.Context, id string) (bool, error)
+}
+
 // Handler routes every request factowatch answers. The write routes exist only
 // when act is not nil. Once shutdown is over, the log streams end and the actions
 // under way are soon cancelled.
-func Handler(shutdown context.Context, act Actor, list Lister, open Opener, history Historian) http.Handler {
+func Handler(shutdown context.Context, act *Actions, list Lister, open Opener, history Historian) http.Handler {
 	// Sub only fails on an invalid path, and this one is a constant.
 	files, _ := fs.Sub(static, "static")
 	mux := http.NewServeMux()
@@ -49,8 +56,9 @@ func Handler(shutdown context.Context, act Actor, list Lister, open Opener, hist
 	if act != nil {
 		token = rand.Text()
 		audit := &trail{}
-		mux.HandleFunc("/api/factories/{id}/actions/{action}", guard(token, containerAction(shutdown, act, audit)))
+		mux.HandleFunc("/api/factories/{id}/actions/{action}", guard(token, runAction(shutdown, act.Do, audit)))
 		mux.HandleFunc("GET /api/audit", audit.recent)
+		mux.HandleFunc("GET /api/factories/{id}/halt", haltState(act.Halted))
 	}
 	mux.HandleFunc("GET /{$}", index(token))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {

@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -139,5 +140,62 @@ func TestTokenGoesToGitHub(t *testing.T) {
 	c, err := New(nil, func(string) string { return "" })
 	if err != nil || c.base != "https://api.github.com" || c.http.Timeout == 0 {
 		t.Fatalf("base %q, timeout %v, %v", c.base, c.http.Timeout, err)
+	}
+}
+
+func TestHaltWrites(t *testing.T) {
+	var got []string
+	c := fake(t, func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got = append(got, strings.Join([]string{r.Method, r.URL.Path, string(body),
+			r.Header.Get("Content-Type"), r.Header.Get("Authorization")}, " "))
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusCreated)
+			w.Write([]byte(`{"number":9,"labels":[{"name":"factory:halt"}]}`))
+			return
+		}
+		w.Write([]byte(`{"number":9}`))
+	}, "owner/name")
+	if err := c.OpenHalt(context.Background(), "owner/name"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.CloseIssue(context.Background(), "owner/name", 9); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		`POST /repos/owner/name/issues {"labels":["factory:halt"],"title":"Paused from FactoWatch"} application/json Bearer ` + secret,
+		`PATCH /repos/owner/name/issues/9 {"state":"closed"} application/json Bearer ` + secret,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("requests %q, want %q", got, want)
+	}
+}
+
+// GitHub drops the labels of a token without the right to set them: the factory
+// would not stop, so that is a failure.
+func TestHaltWithoutLabel(t *testing.T) {
+	c := fake(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusCreated)
+		w.Write([]byte(`{"number":9,"labels":[]}`))
+	}, "owner/name")
+	if err := c.OpenHalt(context.Background(), "owner/name"); !errors.Is(err, ErrNoLabel) {
+		t.Errorf("error %v, want %v", err, ErrNoLabel)
+	}
+}
+
+func TestNoWriteOutsideTheList(t *testing.T) {
+	c := fake(t, func(http.ResponseWriter, *http.Request) { t.Error("a request was sent") }, "owner/name", "nobody/name")
+	for repo, want := range map[string]error{"owner/other": ErrNotAllowed, "nobody/name": ErrNoToken} {
+		for _, err := range []error{c.OpenHalt(context.Background(), repo), c.CloseIssue(context.Background(), repo, 1)} {
+			if !errors.Is(err, want) {
+				t.Errorf("%s: error %v, want %v", repo, err, want)
+			}
+		}
+		if c.Ready(repo) {
+			t.Errorf("%s is ready", repo)
+		}
+	}
+	if !c.Ready("Owner/Name") {
+		t.Error("a listed repository with a token is not ready")
 	}
 }

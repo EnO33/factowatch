@@ -12,6 +12,7 @@ import (
 
 	"github.com/EnO33/factowatch/internal/docker"
 	"github.com/EnO33/factowatch/internal/factory"
+	"github.com/EnO33/factowatch/internal/github"
 )
 
 // actionTimeout bounds one action: Docker waits for a container to exit before
@@ -26,6 +27,9 @@ const actionGrace = 4 * time.Second
 type Actor func(ctx context.Context, id string, action factory.Action) (string, error)
 
 var actions = []factory.Action{factory.Pause, factory.Unpause, factory.Restart, factory.Stop, factory.Start}
+
+// The actions on the factory, through its repository.
+var haltActions = []factory.Action{factory.Halt, factory.Resume}
 
 // entry is one audit line as the page shows it.
 type entry struct {
@@ -68,13 +72,13 @@ func (t *trail) recent(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, "audit", entries)
 }
 
-// containerAction runs one action at a time per factory and logs each. Those
+// runAction runs one action at a time per factory and logs each. Those
 // under way are cancelled a moment after shutdown is over.
-func containerAction(shutdown context.Context, act Actor, audit *trail) http.HandlerFunc {
+func runAction(shutdown context.Context, act Actor, audit *trail) http.HandlerFunc {
 	var running sync.Map // the ids with an action under way
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, action := r.PathValue("id"), factory.Action(r.PathValue("action"))
-		if !slices.Contains(actions, action) {
+		if !slices.Contains(actions, action) && !slices.Contains(haltActions, action) {
 			http.Error(w, "no such action", http.StatusNotFound)
 			return
 		}
@@ -106,15 +110,38 @@ func containerAction(shutdown context.Context, act Actor, audit *trail) http.Han
 	}
 }
 
-// explain says in a short sentence why an action failed. What Docker says, which
-// may tell much about the host, is only logged.
+// haltState answers whether a factory is halted.
+func haltState(halted func(context.Context, string) (bool, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		is, err := halted(r.Context(), r.PathValue("id"))
+		if err != nil {
+			log.Printf("factowatch: halt state of %q: %q", r.PathValue("id"), err)
+			reason, status := explain(err)
+			http.Error(w, reason, status)
+			return
+		}
+		writeJSON(w, "halt state", map[string]bool{"halted": is})
+	}
+}
+
+// explain says in a short sentence why a request to Docker or GitHub failed. What
+// they say, which may tell much about the host, is only logged.
 func explain(err error) (string, int) {
 	var refused *docker.StatusError
+	var forge *github.StatusError
 	switch {
 	case errors.Is(err, factory.ErrUnknown):
 		return factory.ErrUnknown.Error(), http.StatusNotFound
 	case errors.Is(err, factory.ErrState):
 		return factory.ErrState.Error(), http.StatusConflict
+	case errors.Is(err, factory.ErrNoForge):
+		return factory.ErrNoForge.Error(), http.StatusConflict
+	case errors.As(err, &forge):
+		return fmt.Sprintf("GitHub refused the request: status %d", forge.Code), http.StatusBadGateway
+	case errors.Is(err, github.ErrNoLabel):
+		return github.ErrNoLabel.Error(), http.StatusBadGateway
+	case errors.Is(err, factory.ErrForge):
+		return "cannot reach GitHub", http.StatusBadGateway
 	case errors.As(err, &refused):
 		return fmt.Sprintf("Docker refused the action: status %d", refused.Code), http.StatusBadGateway
 	}

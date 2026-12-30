@@ -32,7 +32,8 @@ One item, one PR. Tick the box in the PR that completes it.
 - [x] **M19a Container actions, server.** Five typed Docker calls, routes, audit lines, demo state. Done when a fake Docker receives only these calls, and only for detected factories.
 - [x] **M19b Container actions in the panel.** Buttons valid for the container state, confirmations, the last 20 audit lines in the panel. Done when `--demo` runs each action from the page after a confirmation.
 - [x] **M20 GitHub client.** Standard library only, repository allow list, token per owner, errors without secrets. Done when a repository outside the list sends no request, tested with `httptest`.
-- [ ] **M21 Factory pause and resume.** Halt issue, buttons, demo. Done when pause then resume leaves no open halt issue in the fake.
+- [x] **M21a Factory pause and resume, server.** Halt issue, `--repo`, routes, demo state. Done when pause then resume leaves no open halt issue in the fake.
+- [ ] **M21b Factory pause and resume in the panel.** Buttons presented before the container ones, confirmations, the page says so. Done when `--demo` pauses and resumes a factory from the page.
 - [ ] **M22 Retry a blocked PR.** Comments view, decision field, label swap. Done when the posted body equals the typed text and an empty text is refused.
 - [ ] **M23 Deployment and docs.** Compose stays read only by default and documents the opt in, `.env.example`, README section with token rights and risks, screenshot of `--demo`. Done when a stranger can enable actions from the README alone.
 - [ ] **M24 Hardening.** Read the whole diff of M14 to M23 against this spec, fix gaps, add fuzz tests for the log parser and the frame decoder. Done when each rule of the protection section names its test in the PR.

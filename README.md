@@ -103,6 +103,13 @@ lists the last 20 actions since factowatch started. The buttons send
 `POST /api/factories/NAME/actions/ACTION` requests that must pass the
 [protection](docs/SPEC-interactive.md#request-protection), with the token the page holds, and each
 one is logged. A paused container shows as `paused`.
+With `--allow-actions`, a factory can also be paused and resumed through its GitHub repository,
+with `POST` requests to the actions `halt` and `resume`, protected the same way; the page has no
+button for them yet ([rules](docs/SPEC-interactive.md#factory-pause-and-resume)). `halt` opens an
+issue labelled `factory:halt`, and `resume` closes the open ones. The repository must be named with
+`--repo owner/name` (repeatable, or `FACTOWATCH_REPOS`, separated by commas or spaces) and its owner
+needs a token in `FACTOWATCH_GITHUB_TOKEN_<OWNER>` (upper case, `-` becomes `_`), with Issues read
+and write. `GET /api/factories/NAME/halt` says whether it is halted.
 To run it without a container, you need the Go version named in `go.mod` and access to the Docker
 socket (not needed for `--demo`):
 
@@ -120,6 +127,7 @@ go run ./cmd/factowatch --stuck-after 1h            # default 45m
 go run ./cmd/factowatch --demo                      # fake factories, no Docker needed
 go run ./cmd/factowatch --allow-actions             # also serve the actions
 go run ./cmd/factowatch --demo --allow-actions      # try the buttons on fake factories
+go run ./cmd/factowatch --allow-actions --repo owner/name # also pause and resume its factory
 ```
 
 The container labels `factowatch.name`, `factowatch.stuck-after` and `factowatch.repo`
@@ -174,7 +182,8 @@ as its main process or one it starts. A container that has exited shows as `down
 - [x] M19a Container actions, server
 - [x] M19b Container actions in the panel
 - [x] M20 GitHub client
-- [ ] M21 Factory pause and resume
+- [x] M21a Factory pause and resume, server
+- [ ] M21b Factory pause and resume in the panel
 - [ ] M22 Retry a blocked PR
 - [ ] M23 Deployment and docs
 - [ ] M24 Hardening
