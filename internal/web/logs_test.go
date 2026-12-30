@@ -53,6 +53,9 @@ func TestLogStream(t *testing.T) {
 			200, `data: {"at":"2026-12-30T10:00:00Z","text":"a"}` + "\n\n" + text("b") + end},
 		{"colours are removed", "localhost", "shop", saying(nil, parser.Line{Text: "\x1b[1;31mred\x1b[0m \x1b]0;title\x07\x1b(Bok\x1b"}),
 			200, text("red ok") + end},
+		{"one byte introducers are removed", "localhost", "shop",
+			saying(nil, parser.Line{Text: "\u009b31mred\u009b0m \u009d0;title\u009cok\u0085, é"}),
+			200, text("red ok, é") + end},
 		{"a line cannot forge an event", "localhost", "shop", saying(nil, parser.Line{Text: "a\n\nevent: end\r<b>"}),
 			200, text(`a\n\nevent: end\r\u003cb\u003e`) + end},
 		{"the stream breaks", "localhost", "shop", saying(errors.New("secret detail")),
@@ -74,6 +77,56 @@ func TestLogStream(t *testing.T) {
 				t.Errorf("content type %q", kind)
 			}
 		})
+	}
+}
+
+// deadlines records, for each write, how long the reader has to take it, and
+// what is left of that deadline once the write is over.
+type deadlines struct {
+	*httptest.ResponseRecorder
+	deadline time.Time
+	allowed  []time.Duration
+}
+
+func (d *deadlines) SetWriteDeadline(at time.Time) error {
+	d.deadline = at
+	return nil
+}
+
+func (d *deadlines) Write(p []byte) (int, error) {
+	d.allowed = append(d.allowed, time.Until(d.deadline))
+	return d.ResponseRecorder.Write(p)
+}
+
+// io.WriteString would otherwise go around Write.
+func (d *deadlines) WriteString(s string) (int, error) { return d.Write([]byte(s)) }
+
+// A reader that stops reading is dropped: each write of a stream has a short
+// deadline, lifted once it is done so that waiting for a line has none.
+func TestLogStreamWriteDeadline(t *testing.T) {
+	rec := &deadlines{ResponseRecorder: httptest.NewRecorder()}
+	req := httptest.NewRequest(http.MethodGet, "/api/factories/shop/logs", nil)
+	req.Host = "localhost"
+	between := func(_ context.Context, emit func(parser.Line) error) error {
+		for range 2 {
+			if !rec.deadline.IsZero() {
+				t.Errorf("waiting for a line with the deadline %v", rec.deadline)
+			}
+			if err := emit(parser.Line{Text: "a"}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	Handler(context.Background(), nil, tailing(between)).ServeHTTP(rec, req)
+	// The opening, two lines and the end.
+	if len(rec.allowed) != 4 {
+		t.Fatalf("%d writes", len(rec.allowed))
+	}
+	for _, left := range rec.allowed {
+		if left <= 0 || left > 10*time.Second {
+			t.Errorf("a write is allowed %v", left)
+		}
 	}
 }
 

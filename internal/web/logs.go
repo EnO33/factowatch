@@ -17,8 +17,11 @@ import (
 )
 
 // escapes matches the ANSI escape sequences: control, operating system command
-// and short ones, and an escape character on its own.
-var escapes = regexp.MustCompile(`\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[ -/]*[0-~])?`)
+// and short ones, in their escape or one byte form, then an escape character on
+// its own and any other C1 control, which a terminal may obey.
+var escapes = regexp.MustCompile(`(?:\x1b\[|\x{9b})[0-?]*[ -/]*[@-~]|` +
+	`(?:\x1b\]|\x{9d})[^\x07\x1b\x{9c}]*(?:\x07|\x1b\\|\x{9c})?|` +
+	`\x1b(?:[ -/]*[0-~])?|[\x{80}-\x{9f}]`)
 
 // writeTimeout bounds one write to a reader of a stream.
 const writeTimeout = 10 * time.Second
