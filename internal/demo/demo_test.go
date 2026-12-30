@@ -122,7 +122,7 @@ func TestActions(t *testing.T) {
 		{factory.Restart, parser.Working},
 	}
 	for _, step := range steps {
-		if _, err := watcher.Act(context.Background(), "demo-working", step.action); err != nil {
+		if _, err := watcher.Act(context.Background(), "demo-working", step.action, ""); err != nil {
 			t.Fatalf("%s: %v", step.action, err)
 		}
 		list, err := watcher.List(context.Background())
@@ -159,7 +159,7 @@ func TestHalt(t *testing.T) {
 	}
 	for i, step := range steps {
 		if step.action != "" {
-			if _, err := watcher.Act(ctx, step.factory, step.action); err != nil {
+			if _, err := watcher.Act(ctx, step.factory, step.action, repoOf(t, watcher, step.factory)); err != nil {
 				t.Fatalf("step %d: %v", i, err)
 			}
 		}
@@ -167,4 +167,20 @@ func TestHalt(t *testing.T) {
 			t.Fatalf("step %d: halted %v, %v", i, halted, err)
 		}
 	}
+}
+
+// repoOf is the repository the list gives for a factory, as the page reads it.
+func repoOf(t *testing.T, w factory.Watcher, id string) string {
+	t.Helper()
+	list, err := w.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range list {
+		if f.Container == id {
+			return f.Repo
+		}
+	}
+	t.Fatalf("no factory %q", id)
+	return ""
 }

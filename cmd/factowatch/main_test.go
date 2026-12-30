@@ -98,8 +98,9 @@ func TestRepositories(t *testing.T) {
 // The demo halts and resumes from the routes, without any token.
 func TestDemoHalts(t *testing.T) {
 	h := handled(t, context.Background(), config{demo: true, actions: true, stuckAfter: time.Hour})
+	body := "{}"
 	ask := func(method, path, token string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(method, "http://localhost"+path, strings.NewReader("{}"))
+		req := httptest.NewRequest(method, "http://localhost"+path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Origin", "http://localhost")
 		req.Header.Set("X-FactoWatch-Token", token)
@@ -108,6 +109,9 @@ func TestDemoHalts(t *testing.T) {
 		return rec
 	}
 	token := captures(t, ask(http.MethodGet, "/", "").Body.String(), `name="factowatch-token" content="([^"]+)"`)[0]
+	// As the page does, the request names the repository the list gives.
+	listed := ask(http.MethodGet, "/api/factories", "").Body.String()
+	body = `{"repo":"` + captures(t, listed, `"container":"demo-idle"[^}]*?"repo":"([^"]+)"`)[0] + `"}`
 	for _, step := range []struct{ action, halted string }{{"halt", "true"}, {"resume", "false"}} {
 		if rec := ask(http.MethodPost, "/api/factories/demo-idle/actions/"+step.action, token); rec.Code != http.StatusNoContent {
 			t.Fatalf("%s: got %d %s", step.action, rec.Code, rec.Body)

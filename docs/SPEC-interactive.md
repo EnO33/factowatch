@@ -94,10 +94,12 @@ No CORS header is ever sent. `Content-Security-Policy: default-src 'self'` and
 
 ### Factory pause and resume
 - `POST /api/factories/{id}/actions/{halt|resume}`, protected and audited as the container
-  actions. `GET /api/factories` says `"halt": true` for a factory whose repository is listed with
+  actions. The body is `{"repo":"owner/name"}`, the repository named in the confirmation: when the
+  factory no longer names it, the answer is 409 and nothing is sent to GitHub. The audit target
+  is that repository. `GET /api/factories` says `"halt": true` for a factory whose repository is listed with
   `--repo` and has a token. Any other factory answers 409 and nothing is sent to GitHub.
 - `GET /api/factories/{id}/halt` (only with `--allow-actions`) answers `{"halted":bool}`: whether
-  the repository has an open `factory:halt` issue.
+  the repository has an open `factory:halt` issue. A browser asking from another origin gets 403.
 - Pause (`halt`): create an issue labelled `factory:halt`, titled `Paused from FactoWatch`, unless
   one is already open. The factory finishes its current step, then stops taking work. The page says
   so. GitHub silently drops labels set without push access: an issue created without the label is

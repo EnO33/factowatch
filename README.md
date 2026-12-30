@@ -111,7 +111,9 @@ factory finishes its current step, then stops taking work, and the panel says so
 issue labelled `factory:halt`, and `resume` closes the open ones. The repository must be named with
 `--repo owner/name` (repeatable, or `FACTOWATCH_REPOS`, separated by commas or spaces) and its owner
 needs a token in `FACTOWATCH_GITHUB_TOKEN_<OWNER>` (upper case, `-` becomes `_`), with Issues read
-and write. `GET /api/factories/NAME/halt` says whether it is halted.
+and write. The confirmation names the repository, which each request sends as `{"repo":"owner/name"}`:
+if the factory names another one by then, nothing is written. `GET /api/factories/NAME/halt` says
+whether it is halted.
 To run it without a container, you need the Go version named in `go.mod` and access to the Docker
 socket (not needed for `--demo`):
 

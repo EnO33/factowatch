@@ -28,7 +28,11 @@ func audited(t *testing.T) *bytes.Buffer {
 
 // post sends the request of the page to run an action.
 func post(handler http.Handler, token, path string) (int, string) {
-	rec := call(handler, http.MethodPost, path, map[string]string{
+	return postBody(handler, token, path, "{}")
+}
+
+func postBody(handler http.Handler, token, path, body string) (int, string) {
+	rec := send(handler, http.MethodPost, path, body, map[string]string{
 		"Content-Type": "application/json", "Origin": "http://localhost:8090", "X-FactoWatch-Token": token,
 	})
 	return rec.Code, rec.Body.String()
@@ -52,7 +56,7 @@ func TestActionRoute(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			lines := audited(t)
 			var got string
-			handler, token := actingAs(t, func(ctx context.Context, id string, action factory.Action) (string, error) {
+			handler, token := actingAs(t, func(ctx context.Context, id string, action factory.Action, _ string) (string, error) {
 				if _, limited := ctx.Deadline(); !limited {
 					t.Error("the action has no time limit")
 				}
@@ -79,7 +83,7 @@ func TestActionRoute(t *testing.T) {
 func TestOneActionAtATime(t *testing.T) {
 	lines := audited(t)
 	started, release := make(chan string), make(chan struct{})
-	handler, token := actingAs(t, func(_ context.Context, id string, _ factory.Action) (string, error) {
+	handler, token := actingAs(t, func(_ context.Context, id string, _ factory.Action, _ string) (string, error) {
 		started <- id
 		<-release
 		return id, nil
@@ -117,7 +121,7 @@ func TestOneActionAtATime(t *testing.T) {
 // as the action.
 func TestActionOutlivesThePage(t *testing.T) {
 	audited(t)
-	handler, token := actingAs(t, func(ctx context.Context, _ string, _ factory.Action) (string, error) {
+	handler, token := actingAs(t, func(ctx context.Context, _ string, _ factory.Action, _ string) (string, error) {
 		return "alpha", ctx.Err()
 	})
 	gone, leave := context.WithCancel(context.Background())
@@ -143,7 +147,7 @@ func TestShutdownEndsAnAction(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		shutdown, stop := context.WithCancel(context.Background())
 		defer stop()
-		handler := Handler(shutdown, &Actions{Do: func(ctx context.Context, _ string, _ factory.Action) (string, error) {
+		handler := Handler(shutdown, &Actions{Do: func(ctx context.Context, _ string, _ factory.Action, _ string) (string, error) {
 			<-ctx.Done()
 			return "Alpha", ctx.Err()
 		}}, nil, nil, nil)

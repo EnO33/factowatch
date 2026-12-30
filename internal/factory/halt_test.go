@@ -45,7 +45,7 @@ func TestPauseThenResume(t *testing.T) {
 	w := labelled("owner/name", issues)
 	step := func(action Action, open int) {
 		t.Helper()
-		if _, err := w.Act(ctx, "alpha", action); err != nil {
+		if _, err := w.Act(ctx, "alpha", action, "owner/name"); err != nil {
 			t.Fatalf("%s: %v", action, err)
 		}
 		halted, err := w.Halted(ctx, "alpha")
@@ -81,7 +81,7 @@ func TestHaltNeedsARepository(t *testing.T) {
 				return
 			}
 			_, halted := w.Halted(context.Background(), "alpha")
-			_, acted := w.Act(context.Background(), "alpha", Halt)
+			_, acted := w.Act(context.Background(), "alpha", Halt, tt.repo)
 			if !errors.Is(halted, ErrNoForge) || !errors.Is(acted, ErrNoForge) {
 				t.Errorf("errors %v and %v, want %v", halted, acted, ErrNoForge)
 			}
@@ -93,7 +93,7 @@ func TestForgeFailures(t *testing.T) {
 	broken := errors.New("dial failed")
 	for _, action := range []Action{Halt, Resume} {
 		w := labelled("owner/name", &forge{open: []int{1}, err: broken})
-		_, err := w.Act(context.Background(), "alpha", action)
+		_, err := w.Act(context.Background(), "alpha", action, "owner/name")
 		if !errors.Is(err, ErrForge) || !errors.Is(err, broken) || !strings.Contains(err.Error(), "owner/name") {
 			t.Errorf("%s: error %v", action, err)
 		}
@@ -101,5 +101,22 @@ func TestForgeFailures(t *testing.T) {
 	w := labelled("owner/name", &forge{})
 	if _, err := w.Halted(context.Background(), "nope"); !errors.Is(err, ErrUnknown) {
 		t.Errorf("unknown factory: %v", err)
+	}
+}
+
+// The log may name another repository by the time the owner confirms.
+func TestHaltOnlyTheConfirmedRepository(t *testing.T) {
+	for _, action := range []Action{Halt, Resume} {
+		for _, confirmed := range []string{"owner/other", ""} {
+			issues := &forge{open: []int{7}}
+			if action == Halt {
+				issues.open = nil
+			}
+			before := len(issues.open)
+			_, err := labelled("owner/name", issues).Act(context.Background(), "alpha", action, confirmed)
+			if !errors.Is(err, ErrMoved) || len(issues.open) != before {
+				t.Errorf("%s confirmed for %q: %v, issues %v", action, confirmed, err, issues.open)
+			}
+		}
 	}
 }
