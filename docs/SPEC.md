@@ -18,7 +18,8 @@ container the binary listens on port 8080.
 
 ## States
 `working`, `checking` (gates), `idle`, `waiting` (needs the human), `paused`, `failed`,
-`stuck` (derived), `down` (container not running), `unknown`.
+`stuck` (derived), `down` (container not running), `unknown`. A paused container is `paused`, not
+`down`.
 
 ## Parser 1: orchestrator logs
 Line: `2026-12-30T10:00:00Z [orchestrator] <message>`

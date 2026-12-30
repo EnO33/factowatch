@@ -28,7 +28,7 @@ func TestEveryState(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			now := func() time.Time { return tt.now }
-			watcher := factory.Watcher{Source: Source{Now: now}, StuckAfter: tt.stuckAfter, Now: now}
+			watcher := factory.Watcher{Source: New(now), StuckAfter: tt.stuckAfter, Now: now}
 			factories, err := watcher.List(context.Background())
 			if err != nil {
 				t.Fatal(err)
@@ -59,7 +59,7 @@ func TestEveryState(t *testing.T) {
 // A running factory is followed until the reader leaves; the log of a stopped
 // one ends, as with Docker.
 func TestFollow(t *testing.T) {
-	source := Source{Now: time.Now}
+	source := New(time.Now)
 	tests := []struct {
 		id    string
 		lines int
@@ -92,7 +92,7 @@ func TestFollow(t *testing.T) {
 // The demo has a timeline without Docker, from the time asked for.
 func TestHistory(t *testing.T) {
 	now := func() time.Time { return time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC) }
-	watcher := factory.Watcher{Source: Source{Now: now}, Now: now}
+	watcher := factory.Watcher{Source: New(now), Now: now}
 	tests := []struct {
 		since  time.Duration
 		merged int
@@ -104,6 +104,38 @@ func TestHistory(t *testing.T) {
 		got, err := watcher.Timeline(context.Background(), "demo-idle", now().Add(-tt.since))
 		if err != nil || got.Merged != tt.merged {
 			t.Errorf("since %v: got %+v, %v", tt.since, got, err)
+		}
+	}
+}
+
+// The actions of the demo change what the fake containers are, and only theirs.
+func TestActions(t *testing.T) {
+	watcher := factory.Watcher{Source: New(time.Now), StuckAfter: time.Hour, Now: time.Now}
+	steps := []struct {
+		action factory.Action
+		state  parser.State
+	}{
+		{factory.Pause, parser.Paused},
+		{factory.Unpause, parser.Working},
+		{factory.Stop, factory.Down},
+		{factory.Start, parser.Working},
+		{factory.Restart, parser.Working},
+	}
+	for _, step := range steps {
+		if _, err := watcher.Act(context.Background(), "demo-working", step.action); err != nil {
+			t.Fatalf("%s: %v", step.action, err)
+		}
+		list, err := watcher.List(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range list {
+			if f.Container == "demo-working" && f.State != step.state {
+				t.Errorf("after %s: %s, want %s", step.action, f.State, step.state)
+			}
+			if f.Container == "demo-idle" && f.State != parser.Idle {
+				t.Errorf("%s changed another factory", step.action)
+			}
 		}
 	}
 }

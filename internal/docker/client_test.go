@@ -298,3 +298,36 @@ func TestHistoryTooLarge(t *testing.T) {
 		t.Errorf("asked for %v, want %v", asked, want)
 	}
 }
+
+func TestActions(t *testing.T) {
+	var got []string
+	status := http.StatusNoContent
+	client := fakeDocker(t, func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Method+" "+r.URL.RequestURI())
+		w.WriteHeader(status)
+		if status >= 400 {
+			_, _ = io.WriteString(w, `{"message":"cannot"}`)
+		}
+	})
+	actions := map[string]func(context.Context, string) error{
+		"pause": client.Pause, "unpause": client.Unpause, "restart": client.Restart,
+		"stop": client.Stop, "start": client.Start,
+	}
+	for name, act := range actions {
+		// 304: the container already is as asked (ContainerStart, ContainerStop).
+		for _, code := range []int{http.StatusNoContent, http.StatusNotModified, http.StatusInternalServerError} {
+			got, status = nil, code
+			err := act(context.Background(), "a/b")
+			if want := "POST /containers/a%2Fb/" + name; len(got) != 1 || got[0] != want {
+				t.Errorf("%s: sent %q, want %q", name, got, want)
+			}
+			var refused *StatusError
+			switch {
+			case code < 400 && err != nil:
+				t.Errorf("%s: %d is an error: %v", name, code, err)
+			case code >= 400 && (!errors.As(err, &refused) || refused.Code != code || !strings.Contains(err.Error(), "cannot")):
+				t.Errorf("%s: %d gives %v", name, code, err)
+			}
+		}
+	}
+}

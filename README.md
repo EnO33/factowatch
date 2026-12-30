@@ -18,7 +18,7 @@
 
 A green container says nothing about a factory that has not moved for forty minutes.
 A software factory here is a container that works on its own, such as a loop of coding agents,
-and logs its steps. factowatch never starts, stops or steers anything.
+and logs its steps. factowatch only reads, unless you turn the actions on.
 See [VISION.md](VISION.md) for the aim, [docs/SPEC.md](docs/SPEC.md) for the behaviour and
 [CONTRIBUTING.md](CONTRIBUTING.md) to change it.
 
@@ -26,7 +26,7 @@ See [VISION.md](VISION.md) for the aim, [docs/SPEC.md](docs/SPEC.md) for the beh
 
 **Warning: the Docker socket grants control of the host.** The command below mounts
 `/var/run/docker.sock` into the factowatch container, which runs as root. factowatch only sends
-GET requests, but run it only if you trust the code you build.
+GET requests unless actions are turned on, but run it only if you trust the code you build.
 
 You need Git and Docker with Compose:
 
@@ -95,9 +95,12 @@ A container is listed if it has the label `factowatch.enable=true`, is named wit
 or its recent logs hold a line of the orchestrator or of the generic protocol
 (see [docs/SPEC.md](docs/SPEC.md)).
 `--demo` shows one fake factory in each state, without reading Docker.
-`--allow-actions`, or `FACTOWATCH_ALLOW_ACTIONS=1`, turns on the protection of write requests
-([rules](docs/SPEC-interactive.md#request-protection)). There is no action yet: the only write
-route, `/api/actions/check`, does nothing. The page then holds the token that route asks for.
+`--allow-actions`, or `FACTOWATCH_ALLOW_ACTIONS=1`, turns on five actions on the container of a
+listed factory: `pause`, `unpause`, `restart`, `stop` and `start`
+([rules](docs/SPEC-interactive.md#container-actions)). The page has no button for them yet. They
+are `POST /api/factories/NAME/actions/ACTION` requests that must pass the
+[protection](docs/SPEC-interactive.md#request-protection), with the token the page holds, and each
+one is logged. A paused container shows as `paused`.
 To run it without a container, you need the Go version named in `go.mod` and access to the Docker
 socket (not needed for `--demo`):
 
@@ -113,7 +116,7 @@ go run ./cmd/factowatch --docker-sock /path/to.sock # another socket
 go run ./cmd/factowatch --watch my-container        # a factory by name, repeatable
 go run ./cmd/factowatch --stuck-after 1h            # default 45m
 go run ./cmd/factowatch --demo                      # fake factories, no Docker needed
-go run ./cmd/factowatch --allow-actions             # also serve the write route
+go run ./cmd/factowatch --allow-actions             # also serve the actions
 ```
 
 The container labels `factowatch.name`, `factowatch.stuck-after` and `factowatch.repo`
@@ -165,7 +168,8 @@ as its main process or one it starts. A container that has exited shows as `down
 - [x] M16b Timeline in the panel
 - [x] M17 Notifications and links
 - [x] M18 Write protection
-- [ ] M19 Container actions
+- [x] M19a Container actions, server
+- [ ] M19b Container actions in the panel
 - [ ] M20 GitHub client
 - [ ] M21 Factory pause and resume
 - [ ] M22 Retry a blocked PR

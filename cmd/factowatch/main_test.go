@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -54,9 +56,9 @@ func TestParseFlags(t *testing.T) {
 	}
 }
 
-// The handler of the command, reading a fake Docker with two factories that
-// show themselves and one that only --watch names.
-func TestFactoriesFromDocker(t *testing.T) {
+// fakeSocket serves h as Docker does, on a unix socket.
+func fakeSocket(t *testing.T, h http.HandlerFunc) string {
+	t.Helper()
 	// t.TempDir can exceed the length a socket path is limited to.
 	dir, err := os.MkdirTemp("", "fw")
 	if err != nil {
@@ -68,7 +70,18 @@ func TestFactoriesFromDocker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fake := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	fake := httptest.NewUnstartedServer(h)
+	fake.Listener.Close()
+	fake.Listener = ln
+	fake.Start()
+	t.Cleanup(fake.Close)
+	return socket
+}
+
+// The handler of the command, reading a fake Docker with two factories that
+// show themselves and one that only --watch names.
+func TestFactoriesFromDocker(t *testing.T) {
+	socket := fakeSocket(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			t.Errorf("method %s", r.Method)
 		}
@@ -85,11 +98,7 @@ func TestFactoriesFromDocker(t *testing.T) {
 		default:
 			_, _ = io.WriteString(w, "ready\n")
 		}
-	}))
-	fake.Listener.Close()
-	fake.Listener = ln
-	fake.Start()
-	t.Cleanup(fake.Close)
+	})
 
 	req := httptest.NewRequest(http.MethodGet, "http://localhost/api/factories", nil)
 	rec := httptest.NewRecorder()
@@ -100,6 +109,53 @@ func TestFactoriesFromDocker(t *testing.T) {
 		`{"name":"two","container":"two","state":"down"}]` + "\n"
 	if rec.Code != http.StatusOK || rec.Body.String() != want {
 		t.Errorf("got %d %s, want %s", rec.Code, rec.Body, want)
+	}
+}
+
+// A fake Docker records every write: only the five calls, and only for the
+// factory, however the request names another container.
+func TestContainerActions(t *testing.T) {
+	var writes []string
+	state := "running"
+	socket := fakeSocket(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method != http.MethodGet:
+			writes = append(writes, r.Method+" "+r.URL.RequestURI())
+			w.WriteHeader(http.StatusNoContent)
+		case r.URL.Path == "/containers/json":
+			fmt.Fprintf(w, `[{"Id":"a1","Names":["/one"],"State":%q,"Labels":{"factowatch.enable":"true"}},
+				{"Id":"c3","Names":["/db"],"State":%[1]q}]`, state)
+		default:
+			_, _ = io.WriteString(w, "ready\n")
+		}
+	})
+	h := handler(context.Background(), config{dockerSock: socket, actions: true, stuckAfter: time.Hour})
+	page := httptest.NewRecorder()
+	h.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "http://localhost/", nil))
+	token := captures(t, page.Body.String(), `name="factowatch-token" content="([^"]+)"`)[0]
+
+	states := map[string]string{"pause": "running", "unpause": "paused", "restart": "running", "stop": "running", "start": "exited"}
+	var want []string
+	for _, action := range []string{"pause", "unpause", "restart", "stop", "start", "kill", "remove"} {
+		state = states[action]
+		for _, id := range []string{"one", "db", "c3", "a1", "one%2F..%2Fdb"} {
+			req := httptest.NewRequest(http.MethodPost, "http://localhost/api/factories/"+id+"/actions/"+action, nil)
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Origin", "http://localhost")
+			req.Header.Set("X-FactoWatch-Token", token)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			status := http.StatusNotFound
+			if id == "one" && states[action] != "" {
+				status, want = http.StatusNoContent, append(want, "POST /containers/a1/"+action)
+			}
+			if rec.Code != status {
+				t.Errorf("%s %s: got %d, want %d", action, id, rec.Code, status)
+			}
+		}
+	}
+	if !slices.Equal(writes, want) {
+		t.Errorf("Docker received %q, want %q", writes, want)
 	}
 }
 
@@ -117,7 +173,7 @@ func TestFactoriesOfTheDemo(t *testing.T) {
 // exists and unknown where it does not.
 func TestActionsFollowTheFlag(t *testing.T) {
 	for actions, want := range map[bool]int{false: http.StatusNotFound, true: http.StatusForbidden} {
-		req := httptest.NewRequest(http.MethodGet, "http://localhost/api/actions/check", nil)
+		req := httptest.NewRequest(http.MethodGet, "http://localhost/api/factories/demo-idle/actions/stop", nil)
 		rec := httptest.NewRecorder()
 		handler(context.Background(), config{demo: true, actions: actions}).ServeHTTP(rec, req)
 		if rec.Code != want {

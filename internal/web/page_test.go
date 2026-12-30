@@ -19,7 +19,7 @@ func get(t *testing.T, host, path string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	req.Host = host
 	rec := httptest.NewRecorder()
-	Handler(context.Background(), false, func(context.Context) ([]factory.Factory, error) { return nil, nil }, nil, nil).ServeHTTP(rec, req)
+	Handler(context.Background(), nil, func(context.Context) ([]factory.Factory, error) { return nil, nil }, nil, nil).ServeHTTP(rec, req)
 	return rec
 }
 
@@ -332,7 +332,9 @@ func TestPanelShowsTheTimeline(t *testing.T) {
 		{"/app.js", "did.merged"},
 		{"/app.js", "did.sentBack"},
 		// A segment whose end the log does not say is given no time.
-		{"/app.js", "const end = segment.end ? Date.parse(segment.end) : last && running ? now : null;"},
+		{"/app.js", "const end = segment.end ? Date.parse(segment.end) : last && did.running ? now : null;"},
+		// The state does not tell: a paused factory may be in a running container.
+		{"/app.js", "draw(did, factory.repo);"},
 		// The answer for a factory the panel has left is dropped.
 		{"/app.js", "if (timeline.dataset.factory !== id) return;"},
 		// A refresh keeps the reader where they were in the list.

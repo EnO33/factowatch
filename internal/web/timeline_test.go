@@ -24,7 +24,7 @@ func TestTimelineRoute(t *testing.T) {
 		}
 		return parser.Timeline{}, factory.ErrUnknown
 	}
-	const body = `{"segments":[],"workingSeconds":0,"waitingSeconds":0,"merged":1,"sentBack":0}` + "\n"
+	const body = `{"segments":[],"workingSeconds":0,"waitingSeconds":0,"merged":1,"sentBack":0,"running":false}` + "\n"
 	day := time.Now().Add(-24 * time.Hour)
 	tests := []struct {
 		name, host, path string
@@ -46,7 +46,7 @@ func TestTimelineRoute(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/api/factories/"+tt.path, nil)
 			req.Host = tt.host
 			rec := httptest.NewRecorder()
-			Handler(context.Background(), false, nil, nil, history).ServeHTTP(rec, req)
+			Handler(context.Background(), nil, nil, nil, history).ServeHTTP(rec, req)
 			if rec.Code != tt.status || rec.Body.String() != tt.body {
 				t.Errorf("got %d %q, want %d %q", rec.Code, rec.Body, tt.status, tt.body)
 			}
@@ -68,7 +68,7 @@ func TestTimelineEndsWithRequest(t *testing.T) {
 	leave()
 	req := httptest.NewRequestWithContext(gone, http.MethodGet, "/api/factories/shop/timeline", nil)
 	req.Host = "localhost"
-	Handler(context.Background(), false, nil, nil, history).ServeHTTP(httptest.NewRecorder(), req)
+	Handler(context.Background(), nil, nil, nil, history).ServeHTTP(httptest.NewRecorder(), req)
 	if !errors.Is(got, context.Canceled) {
 		t.Errorf("history saw %v, want %v", got, context.Canceled)
 	}

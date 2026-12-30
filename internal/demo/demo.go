@@ -2,9 +2,11 @@
 package demo
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/EnO33/factowatch/internal/docker"
@@ -64,13 +66,51 @@ var fakes = []fake{
 // counted from Now, so the states stay the same however long the demo runs.
 type Source struct {
 	Now func() time.Time
+
+	mu      sync.Mutex
+	changed map[string]string // the state of the containers an action was run on
 }
 
+// New returns a demo with every container as it starts.
+func New(now func() time.Time) *Source {
+	return &Source{Now: now, changed: map[string]string{}}
+}
+
+func (s *Source) state(f fake) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return cmp.Or(s.changed[f.name], f.state)
+}
+
+func (s *Source) set(id, state string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.changed[id] = state
+	return nil
+}
+
+// The actions only change the fake state: the logs stay as they are.
+
+// Pause marks a fake container paused.
+func (s *Source) Pause(_ context.Context, id string) error { return s.set(id, "paused") }
+
+// Unpause marks a fake container running.
+func (s *Source) Unpause(_ context.Context, id string) error { return s.set(id, "running") }
+
+// Restart marks a fake container running.
+func (s *Source) Restart(_ context.Context, id string) error { return s.set(id, "running") }
+
+// Stop marks a fake container exited.
+func (s *Source) Stop(_ context.Context, id string) error { return s.set(id, "exited") }
+
+// Start marks a fake container running.
+func (s *Source) Start(_ context.Context, id string) error { return s.set(id, "running") }
+
 // Containers returns the fake containers, all marked as factories.
-func (Source) Containers(context.Context) ([]docker.Container, error) {
+func (s *Source) Containers(context.Context) ([]docker.Container, error) {
 	containers := make([]docker.Container, len(fakes))
 	for i, f := range fakes {
-		containers[i] = docker.Container{ID: f.name, Name: f.name, State: f.state, Labels: map[string]string{
+		containers[i] = docker.Container{ID: f.name, Name: f.name, State: s.state(f), Labels: map[string]string{
 			"factowatch.enable": "true",
 			// Fixed, so that --stuck-after does not change what the demo shows.
 			"factowatch.stuck-after": "45m",
@@ -81,7 +121,7 @@ func (Source) Containers(context.Context) ([]docker.Container, error) {
 
 // Follow gives the log of the container named by id. That of a running one then
 // stays open, as with Docker, until ctx is over.
-func (s Source) Follow(ctx context.Context, id string, emit func(parser.Line) error) error {
+func (s *Source) Follow(ctx context.Context, id string, emit func(parser.Line) error) error {
 	lines, err := s.Logs(ctx, id)
 	if err != nil {
 		return err
@@ -92,7 +132,7 @@ func (s Source) Follow(ctx context.Context, id string, emit func(parser.Line) er
 		}
 	}
 	for _, f := range fakes {
-		if f.name == id && f.state == "running" {
+		if f.name == id && s.state(f) == "running" {
 			<-ctx.Done()
 			return ctx.Err()
 		}
@@ -101,13 +141,13 @@ func (s Source) Follow(ctx context.Context, id string, emit func(parser.Line) er
 }
 
 // History returns the lines of the log dated since a time.
-func (s Source) History(ctx context.Context, id string, since time.Time) ([]parser.Line, error) {
+func (s *Source) History(ctx context.Context, id string, since time.Time) ([]parser.Line, error) {
 	lines, err := s.Logs(ctx, id)
 	return slices.DeleteFunc(lines, func(l parser.Line) bool { return l.At.Before(since) }), err
 }
 
 // Logs returns the orchestrator log of the container named by id.
-func (s Source) Logs(_ context.Context, id string) ([]parser.Line, error) {
+func (s *Source) Logs(_ context.Context, id string) ([]parser.Line, error) {
 	now := s.Now().UTC()
 	for _, f := range fakes {
 		if f.name != id {

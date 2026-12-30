@@ -33,7 +33,8 @@ go test -race ./...
 
 ## Security
 
-- factowatch sends only GET requests to Docker.
+- factowatch only reads from Docker, with GET requests. Its only writes are the five container
+  actions (pause, unpause, restart, stop, start), served only with `--allow-actions`.
 - It listens on 127.0.0.1 by default and refuses a `Host` header that is not local.
 - Log text is untrusted: the page renders it with `textContent`, never `innerHTML`.
 

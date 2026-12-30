@@ -1,5 +1,6 @@
 // Package docker reads containers and their logs from the Docker Engine API.
-// It only ever sends GET requests: the socket grants control of the host.
+// The socket grants control of the host: apart from GET requests, it only sends
+// the five container actions, one typed method each.
 package docker
 
 import (
@@ -31,7 +32,7 @@ const maxLine = 1 << 20
 // Client talks to the daemon behind a unix socket.
 type Client struct {
 	http   *http.Client
-	stream *http.Client // without a timeout: the caller ends a followed log
+	stream *http.Client // without a timeout: the context of the caller ends the request
 }
 
 // New returns a client of the daemon listening on socket. It does not connect.
@@ -135,7 +136,7 @@ func (c *Client) Follow(ctx context.Context, id string, emit func(parser.Line) e
 }
 
 func (c *Client) follow(ctx context.Context, id string, emit func(parser.Line) error) error {
-	res, err := send(ctx, c.stream, logsPath(id, "follow=1&tail=200"))
+	res, err := send(ctx, c.stream, http.MethodGet, logsPath(id, "follow=1&tail=200"))
 	if err != nil {
 		return err
 	}
@@ -205,11 +206,38 @@ func (d *demultiplexer) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// The actions on one container, named after their endpoint.
+
+// Pause suspends the processes of a container.
+func (c *Client) Pause(ctx context.Context, id string) error { return c.act(ctx, id, "pause") }
+
+// Unpause resumes the processes of a paused container.
+func (c *Client) Unpause(ctx context.Context, id string) error { return c.act(ctx, id, "unpause") }
+
+// Restart stops a container and starts it again.
+func (c *Client) Restart(ctx context.Context, id string) error { return c.act(ctx, id, "restart") }
+
+// Stop stops a container. One already stopped is no error.
+func (c *Client) Stop(ctx context.Context, id string) error { return c.act(ctx, id, "stop") }
+
+// Start starts a container. One already started is no error.
+func (c *Client) Start(ctx context.Context, id string) error { return c.act(ctx, id, "start") }
+
+// act has no timeout of its own: stopping waits as long as the container is
+// given to exit.
+func (c *Client) act(ctx context.Context, id, action string) error {
+	res, err := send(ctx, c.stream, http.MethodPost, "/containers/"+url.PathEscape(id)+"/"+action)
+	if err != nil {
+		return fmt.Errorf("%s %s: %w", action, id, err)
+	}
+	return res.Body.Close()
+}
+
 // send asks the daemon for path. The caller closes the body of the successful
 // answer it returns.
-func send(ctx context.Context, client *http.Client, path string) (*http.Response, error) {
+func send(ctx context.Context, client *http.Client, method, path string) (*http.Response, error) {
 	// The host is a placeholder: the transport always dials the socket.
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://docker"+path, nil)
+	req, err := http.NewRequestWithContext(ctx, method, "http://docker"+path, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -217,18 +245,21 @@ func send(ctx context.Context, client *http.Client, path string) (*http.Response
 	if err != nil {
 		return nil, err
 	}
-	if res.StatusCode != http.StatusOK {
+	// 204 is the success of an action, 304 says there was nothing to do.
+	done := method == http.MethodPost &&
+		(res.StatusCode == http.StatusNoContent || res.StatusCode == http.StatusNotModified)
+	if res.StatusCode != http.StatusOK && !done {
 		defer res.Body.Close()
 		// A body that cannot be read leaves the status, which says enough.
 		body, _ := io.ReadAll(io.LimitReader(res.Body, maxBody))
-		return nil, statusError(res.Status, body)
+		return nil, statusError(res, body)
 	}
 	return res, nil
 }
 
 // get returns the body and the content type of a successful answer.
 func (c *Client) get(ctx context.Context, path string) ([]byte, string, error) {
-	res, err := send(ctx, c.http, path)
+	res, err := send(ctx, c.http, http.MethodGet, path)
 	if err != nil {
 		return nil, "", err
 	}
@@ -243,11 +274,20 @@ func (c *Client) get(ctx context.Context, path string) ([]byte, string, error) {
 	return body, res.Header.Get("Content-Type"), nil
 }
 
+// StatusError is a request the daemon answered with a failure.
+type StatusError struct {
+	Code    int
+	Message string // the status, and what the daemon says when it does
+}
+
+func (e *StatusError) Error() string { return e.Message }
+
 // statusError adds the message of the daemon to the status, when there is one.
-func statusError(status string, body []byte) error {
+func statusError(res *http.Response, body []byte) error {
+	refused := &StatusError{Code: res.StatusCode, Message: res.Status}
 	var answer struct{ Message string }
-	if json.Unmarshal(body, &answer) != nil || answer.Message == "" {
-		return errors.New(status)
+	if json.Unmarshal(body, &answer) == nil && answer.Message != "" {
+		refused.Message += ": " + answer.Message
 	}
-	return errors.New(status + ": " + answer.Message)
+	return refused
 }

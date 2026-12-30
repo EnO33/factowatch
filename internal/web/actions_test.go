@@ -8,9 +8,11 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/EnO33/factowatch/internal/factory"
 )
 
-const checkRoute = "/api/actions/check"
+const actionRoute = "/api/factories/alpha/actions/pause"
 
 var tokenTag = regexp.MustCompile(`<meta name="factowatch-token" content="([^"]*)">`)
 
@@ -33,7 +35,13 @@ func call(handler http.Handler, method, path string, header map[string]string) *
 // acting is a handler with actions allowed, and the token its page holds.
 func acting(t *testing.T) (http.Handler, string) {
 	t.Helper()
-	handler := Handler(context.Background(), true, nil, nil, nil)
+	return actingAs(t, func(context.Context, string, factory.Action) (string, error) { return "alpha", nil })
+}
+
+// actingAs is the same, the actions being run by act.
+func actingAs(t *testing.T, act Actor) (http.Handler, string) {
+	t.Helper()
+	handler := Handler(context.Background(), act, nil, nil, nil)
 	found := tokenTag.FindStringSubmatch(call(handler, http.MethodGet, "/", nil).Body.String())
 	if found == nil || len(found[1]) < 26 {
 		t.Fatalf("no token in the page: %q", found)
@@ -85,7 +93,7 @@ func TestWriteProtection(t *testing.T) {
 			if method == "" {
 				method = http.MethodPost
 			}
-			rec := call(handler, method, checkRoute, header)
+			rec := call(handler, method, actionRoute, header)
 			if rec.Code != tt.status || rec.Body.String() != tt.body {
 				t.Errorf("got %d %q, want %d %q", rec.Code, rec.Body, tt.status, tt.body)
 			}
@@ -107,10 +115,10 @@ func TestWriteProtection(t *testing.T) {
 }
 
 func TestWithoutActions(t *testing.T) {
-	handler := Handler(context.Background(), false, nil, nil, nil)
+	handler := Handler(context.Background(), nil, nil, nil, nil)
 	for _, method := range []string{http.MethodPost, http.MethodGet, http.MethodOptions} {
 		header := map[string]string{"Content-Type": "application/json", "Origin": "http://localhost:8090"}
-		if code := call(handler, method, checkRoute, header).Code; code != http.StatusNotFound {
+		if code := call(handler, method, actionRoute, header).Code; code != http.StatusNotFound {
 			t.Errorf("%s: got %d, want 404", method, code)
 		}
 	}

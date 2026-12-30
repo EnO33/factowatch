@@ -26,6 +26,8 @@ type Timeline struct {
 	WaitingSeconds int64     `json:"waitingSeconds"` // for the human
 	Merged         int       `json:"merged"`
 	SentBack       int       `json:"sentBack"`
+	// Running says whether the container runs: the log cannot.
+	Running bool `json:"running"`
 }
 
 // Segments cuts the log, oldest first, into what the factory did. A segment
