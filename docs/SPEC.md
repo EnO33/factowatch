@@ -83,7 +83,10 @@ and highlights the one the factory is at. Only the steps named in the lines read
 | generic protocol with `step` set to one of the five | that step |
 | generic protocol, `checking` with another or no `step` | gates |
 
-The highlight stays on the last step named, also once that step is over. It goes away on
+The highlight stays on the last step named, also once that step is over. An `idle` factory runs
+nothing: that step is then only marked, by its edge, and not highlighted. A card does not write the
+step again under the pipeline when it is the highlighted or marked one. The highlight and the mark
+go away on
 `starting`, `nothing to do`, `the factory is idle`, `the factory is waiting for the board` (unless
 the factory already is `waiting`, for the two idle messages), on a pause and on a mission for
 another agent. In the generic
@@ -101,7 +104,11 @@ text. Without a repository, or when the `starting` line is older than the lines 
 Above the cards, the page counts the factories in each state, `stuck`, `failed`, `waiting` and
 `down` first; a state with none is left out. The title of the tab and its icon tell when factories
 are `stuck` or `failed`. When the factories cannot be read, both say so rather than keep the last
-news. Text is large and the cards share the width of the screen.
+news. The cards share the width of the screen.
+
+## Sizes
+The page is compact, so that six factories fit a 1080p screen without scrolling. A `Large` box
+gives larger text and spacing for a wall screen. The browser remembers it, in its local storage.
 
 ## Stuck
 `working` or `checking` for longer than `--stuck-after` (default 45m, label

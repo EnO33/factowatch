@@ -10,6 +10,32 @@
   --amber: #9a6700;
   --red: #cf222e;
   --grey: #6e7781;
+  /* Compact: six factories fit a 1080p screen. */
+  --scale: 100%;
+  --body: .875rem;
+  --name: 1.25rem;
+  --count: 1.1rem;
+  --duration: 1rem;
+  --steps: .75rem;
+  --line: .1rem;
+  --gap: .5rem;
+  --pad: .5rem .75rem;
+  --column: 18rem;
+}
+
+/* For a wall screen: large enough to be read from across a desk, larger still on
+   a wide screen. Relative to the size set in the browser. */
+:root.large {
+  --scale: clamp(100%, 1.1vw, 150%);
+  --body: 1.25rem;
+  --name: 2.25rem;
+  --count: 2rem;
+  --duration: 1.75rem;
+  --steps: 1rem;
+  --line: .25rem;
+  --gap: 1rem;
+  --pad: 1rem 1.25rem;
+  --column: 22rem;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -27,27 +53,26 @@
   }
 }
 
-/* Large enough to be read from across a desk, larger still on a wide screen.
-   Relative to the size set in the browser. */
-html { font-size: clamp(100%, 1.1vw, 150%); }
+html { font-size: var(--scale); }
 
 body {
   margin: 0;
-  padding: 1rem;
+  padding: var(--gap);
   background: var(--page);
   color: var(--text);
   font: 1rem/1.4 system-ui, sans-serif;
 }
 
 h1 { margin: 0; font-size: 1.1rem; }
-h2 { margin: 0; font-size: 2.25rem; line-height: 1.15; }
-p { margin: .25rem 0 0; }
+h2 { margin: 0; font-size: var(--name); line-height: 1.15; }
+p { margin: var(--line) 0 0; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--gap); }
 
 #summary {
   display: flex;
   flex-wrap: wrap;
   gap: 0 1.25rem;
-  margin: .5rem 0 0;
+  margin: var(--gap) 0 0;
   padding: 0;
   list-style: none;
   font-weight: 700;
@@ -56,15 +81,15 @@ p { margin: .25rem 0 0; }
 
 #summary li { color: var(--state); }
 /* What is counted reads as large as the state of a card, on a phone too. */
-#summary, .state { font-size: 2rem; }
+#summary, .state { font-size: var(--count); }
 #summary strong { font-size: 1.2em; }
 
 /* auto-fit: a few cards share the whole width. */
 main {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
-  gap: 1rem;
-  margin-top: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--column), 100%), 1fr));
+  gap: var(--gap);
+  margin-top: var(--gap);
 }
 
 .outdated { opacity: .5; }
@@ -73,8 +98,8 @@ main {
 
 article {
   position: relative;
-  padding: 1rem 1.25rem;
-  font-size: 1.25rem;
+  padding: var(--pad);
+  font-size: var(--body);
   background: var(--card);
   border-left: .75rem solid var(--state);
   border-radius: .4rem;
@@ -88,7 +113,7 @@ article {
 .failed, .stuck, .down { --state: var(--red); }
 
 .state { color: var(--state); font-weight: 800; text-transform: uppercase; }
-.duration { font-size: 1.75rem; font-weight: 700; }
+.duration { font-size: var(--duration); font-weight: 700; }
 .retry, .error { color: var(--muted); }
 a { color: inherit; }
 
@@ -122,10 +147,10 @@ dialog form { text-align: right; }
   display: flex;
   flex-wrap: wrap;
   gap: .25rem;
-  margin: .5rem 0 0;
+  margin: var(--line) 0 0;
   padding: 0;
   list-style: none;
-  font-size: 1rem;
+  font-size: var(--steps);
 }
 
 .pipeline li {
@@ -141,3 +166,12 @@ dialog form { text-align: right; }
   border-color: var(--state);
   font-weight: 700;
 }
+
+/* A thicker edge and no fill: told apart from the current step without colour. */
+.pipeline .last {
+  color: var(--text);
+  border: 2px solid var(--state);
+}
+
+/* Said by a screen reader, not shown. */
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

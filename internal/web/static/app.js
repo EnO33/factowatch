@@ -31,12 +31,18 @@ function linked(node, repo) {
   return node;
 }
 
-// The steps of the pipeline the factory has logged, the current one marked.
-function pipeline(steps, current) {
+// The steps of the pipeline the factory has logged, the current one highlighted.
+// An idle factory runs none: the one it was last at is only marked.
+function pipeline(steps, current, idle) {
   const list = element('ol', 'pipeline', '');
   for (const step of steps) {
     const item = element('li', '', step);
-    if (step === current) item.setAttribute('aria-current', 'step');
+    if (step === current && idle) {
+      item.className = 'last';
+      item.append(element('span', 'unseen', ', last step'));
+    } else if (step === current) {
+      item.setAttribute('aria-current', 'step');
+    }
     list.append(item);
   }
   return list;
@@ -87,8 +93,8 @@ function card(factory, title) {
   };
   node.append(title);
   add('p', 'state', factory.state);
-  if (factory.pipeline) node.append(pipeline(factory.pipeline, factory.stage));
-  addLinked('step', factory.step);
+  if (factory.pipeline) node.append(pipeline(factory.pipeline, factory.stage, factory.state === 'idle'));
+  if (factory.step !== factory.stage) addLinked('step', factory.step);
   if (factory.since) {
     const prefix = factory.state === 'stuck' ? 'no progress for' : 'for';
     add('p', 'duration', `${prefix} ${minutes(factory.since)}`);
@@ -149,6 +155,26 @@ panel.addEventListener('close', () => {
 });
 
 addEventListener('hashchange', showPanel);
+
+// The size is remembered by the browser. One that refuses storage starts compact.
+const large = document.getElementById('large');
+function resize() {
+  document.documentElement.classList.toggle('large', large.checked);
+}
+try {
+  large.checked = localStorage.getItem('large') === 'true';
+} catch (error) {
+  console.warn('size not read', error);
+}
+resize();
+large.addEventListener('change', () => {
+  resize();
+  try {
+    localStorage.setItem('large', large.checked);
+  } catch (error) {
+    console.warn('size not saved', error);
+  }
+});
 
 async function refresh() {
   const notice = document.getElementById('notice');
