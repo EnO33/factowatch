@@ -55,7 +55,8 @@ go run ./cmd/factowatch --demo   # one fake factory in each state
 ## What works today
 
 One page shows the factories of the local Docker daemon, a card each: state, step, detail,
-duration and last error. Stuck, failed and waiting factories come first. It refreshes every 5 s
+duration and last error. The error shows its age and disappears once its pull request or step
+progresses ([rules](docs/SPEC.md#errors-and-warnings)). Stuck, failed and waiting factories come first. It refreshes every 5 s
 and follows the light or dark setting of the browser. The same list is available as JSON.
 A container is listed if it has the label `factowatch.enable=true`, is named with `--watch`,
 or its recent logs hold a line of the orchestrator or of the generic protocol
@@ -106,3 +107,7 @@ main process or one it starts. A container that has exited shows as `down`.
 - [x] M8 README
 - [x] M9a Showcase page
 - [x] M9b Releases
+- [x] M10 Fresh errors
+- [ ] M11 Pipeline view
+- [ ] M12 At a glance
+- [ ] M13 Links

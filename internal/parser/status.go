@@ -2,6 +2,8 @@
 package parser
 
 import (
+	"cmp"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -26,9 +28,11 @@ type Status struct {
 	Step   string `json:"step,omitempty"` // agent, pull request or cause of a pause
 	Detail string `json:"detail,omitempty"`
 	// Since is when the factory entered the current state or step.
-	Since     time.Time `json:"since,omitzero"`
-	RetryAt   time.Time `json:"retryAt,omitzero"`    // zero unless the factory announced a retry
-	LastError string    `json:"lastError,omitempty"` // latest failure or warning, kept after the factory moves on
+	Since   time.Time `json:"since,omitzero"`
+	RetryAt time.Time `json:"retryAt,omitzero"` // zero unless the factory announced a retry
+	// LastError is the latest failure or warning, kept until its target progresses.
+	LastError   string    `json:"lastError,omitempty"`
+	LastErrorAt time.Time `json:"lastErrorAt,omitzero"`
 }
 
 // Line is one log line and the time Docker received it, zero when unknown.
@@ -37,19 +41,45 @@ type Line struct {
 	Text string
 }
 
+// pullRequest finds the target a line names.
+var pullRequest = regexp.MustCompile(`PR #\d+`)
+
+// roadmap is the target of a mission that names no pull request.
+const roadmap = "roadmap"
+
+// event is what one line says.
+type event struct {
+	Status
+	target   string // empty for the one the factory is on
+	progress bool   // the target moved forward
+	merged   bool   // a pull request was merged, which also moves the roadmap forward
+}
+
 // Parse folds log lines, oldest first, into the status of the factory. The two
 // protocols may be mixed. The state is Unknown when no line is recognised.
 func Parse(lines []Line) Status {
 	status := Status{State: Unknown}
+	var current, failing string // the targets of the work and of the last error
 	for _, line := range lines {
 		text := strings.TrimSuffix(line.Text, "\r")
-		next, ok := generic(text, line.At)
+		next, ok := generic(text, line.At, status.State)
 		if !ok {
 			next, ok = orchestrator(text, status.State)
 		}
-		if ok {
-			status = enter(status, next)
+		if !ok {
+			continue
 		}
+		target := cmp.Or(next.target, current)
+		if next.State == Working || next.State == Checking {
+			current = target
+		}
+		if next.progress && target == failing || next.merged && failing == roadmap {
+			status.LastError, status.LastErrorAt = "", time.Time{}
+		}
+		if next.LastError != "" {
+			failing, next.LastErrorAt = target, next.Since
+		}
+		status = enter(status, next.Status)
 	}
 	return status
 }
@@ -63,7 +93,7 @@ func enter(prev, next Status) Status {
 		}
 	}
 	if next.LastError == "" {
-		next.LastError = prev.LastError
+		next.LastError, next.LastErrorAt = prev.LastError, prev.LastErrorAt
 	}
 	return next
 }

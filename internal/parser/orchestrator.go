@@ -1,7 +1,9 @@
 package parser
 
 import (
+	"cmp"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -69,21 +71,30 @@ func on(pattern string, read func([]string, time.Time) Status) rule {
 
 // orchestrator reads one line of the orchestrator log, given the state before
 // it. It reports false for a line that changes nothing.
-func orchestrator(line string, prev State) (Status, bool) {
+func orchestrator(line string, prev State) (event, bool) {
 	parts := orchestratorLine.FindStringSubmatch(line)
 	if parts == nil {
-		return Status{}, false
+		return event{}, false
 	}
 	at, err := time.Parse(time.RFC3339, parts[1])
 	if err != nil || !encodes(at) || (prev == Waiting && idleSummary.MatchString(parts[2])) {
-		return Status{}, false
+		return event{}, false
 	}
 	for _, r := range rules {
 		if m := r.message.FindStringSubmatch(parts[2]); m != nil {
 			next := r.read(m, at)
 			next.Since = at
-			return next, true
+			said := event{
+				Status:   next,
+				target:   pullRequest.FindString(m[0]),
+				progress: next.State == Checking || strings.HasPrefix(m[0], "✓ "),
+				merged:   strings.HasPrefix(m[0], "✓ PR #"),
+			}
+			if next.State == Working {
+				said.target = cmp.Or(said.target, roadmap)
+			}
+			return said, true
 		}
 	}
-	return Status{}, false
+	return event{}, false
 }

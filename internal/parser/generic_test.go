@@ -22,7 +22,7 @@ func TestGeneric(t *testing.T) {
 		{"a failure is the last error", []Line{
 			stamped(0, `::factowatch:: {"state":"failed","detail":"tests red"}`),
 			stamped(5, work),
-		}, Status{State: Working, Step: "reviewer", Detail: "PR #12", Since: at(5), LastError: "tests red"}},
+		}, Status{State: Working, Step: "reviewer", Detail: "PR #12", Since: at(5), LastError: "tests red", LastErrorAt: at(0)}},
 		{"repeats do not reset since", []Line{stamped(0, work), stamped(5, work)}, working},
 		{"a new step resets since", []Line{stamped(0, work), stamped(5, `::factowatch:: {"state":"working","step":"qa"}`)},
 			Status{State: Working, Step: "qa", Since: at(5)}},
