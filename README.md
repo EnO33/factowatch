@@ -84,7 +84,8 @@ So is the timeline of one listed factory, over the last 24 hours or `since` a gi
 and when (agent, gates, waiting, paused, failed, idle), with the time working, the time waiting for
 you and the pull requests merged and sent back. It starts at the first line that says what the
 factory does, and reads at most the last 10000 lines,
-fewer when they exceed 16 MiB. The page does not show it.
+fewer when they exceed 16 MiB. The panel shows the last 24 hours of it under the card: totals, a
+horizontal bar and the list of what happened, newest first.
 The log of one listed factory can be followed as Server-Sent Events, its last 200 lines then each
 new one, with ANSI escape sequences removed.
 A container is listed if it has the label `factowatch.enable=true`, is named with `--watch`,
@@ -154,7 +155,7 @@ as its main process or one it starts. A container that has exited shows as `down
 - [x] M15b Panel layout
 - [x] M15c Dynamic agents
 - [x] M16a Timeline data
-- [ ] M16b Timeline in the panel
+- [x] M16b Timeline in the panel
 - [ ] M17 Notifications and links
 - [ ] M18 Write protection
 - [ ] M19 Container actions

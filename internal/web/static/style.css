@@ -95,7 +95,7 @@ main {
 
 .outdated { opacity: .5; }
 
-:where(#summary li, article) { --state: var(--grey); }
+:where(#summary li, article, #bar span, #segments li) { --state: var(--grey); }
 
 article {
   position: relative;
@@ -188,6 +188,29 @@ dialog form { text-align: right; }
 
 h3 { margin: var(--gap) 0 0; font-size: 1rem; }
 fieldset { display: flex; flex-wrap: wrap; gap: var(--gap); margin: var(--line) 0 0; padding: 0; border: 0; }
+
+#totals { display: flex; flex-wrap: wrap; gap: var(--gap) 1.25rem; margin: var(--line) 0 0; }
+#totals dt { color: var(--muted); font-size: var(--steps); }
+#totals dd { margin: 0; font-size: var(--duration); font-weight: 700; }
+
+/* Each part is placed by its time: a stretch the log says nothing of is empty. */
+#bar { position: relative; height: 1.25rem; margin-top: var(--gap); overflow: hidden; background: var(--card); }
+#bar span { position: absolute; top: 0; bottom: 0; min-width: 2px; background: var(--state); }
+#span { display: flex; justify-content: space-between; color: var(--muted); font-size: var(--steps); }
+
+#segments {
+  position: relative; /* the offsets of its items are measured from it */
+  max-height: 30vh;
+  overflow: auto;
+  margin: var(--line) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--body);
+  overflow-wrap: anywhere;
+}
+
+#segments li { margin-top: var(--line); padding-left: .5rem; border-left: .75rem solid var(--state); }
+#segments span { color: var(--muted); }
 
 /* A fixed height: a card that grows above does not move the end of the list. */
 #log {

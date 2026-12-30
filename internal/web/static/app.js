@@ -8,9 +8,13 @@ function element(tag, className, text) {
   return node;
 }
 
-function minutes(since) {
-  const total = Math.max(0, Math.floor((Date.now() - Date.parse(since)) / 60000));
+function duration(milliseconds) {
+  const total = Math.max(0, Math.floor(milliseconds / 60000));
   return total < 60 ? `${total} min` : `${Math.floor(total / 60)} h ${total % 60} min`;
+}
+
+function minutes(since) {
+  return duration(Date.now() - Date.parse(since));
 }
 
 // The text, its #N linked to the pull request or issue N of the repository. The
@@ -110,8 +114,12 @@ function card(factory, title) {
 // focused link keeps the focus when its card has to be replaced.
 function update(parent, nodes) {
   if (nodes.length === parent.children.length && nodes.every((node, i) => node.isEqualNode(parent.children[i]))) return;
-  const key = (link) => `${link.closest('article').dataset.factory} ${link.getAttribute('href')}`;
-  const focused = parent.contains(document.activeElement) ? key(document.activeElement) : '';
+  const key = (link) => {
+    const { factory, start } = link.closest('[data-factory], [data-start]').dataset;
+    return `${factory ?? start} ${link.getAttribute('href')}`;
+  };
+  const held = parent.querySelector('a:focus');
+  const focused = held ? key(held) : '';
   parent.replaceChildren(...nodes);
   if (focused) [...parent.querySelectorAll('a')].find((link) => key(link) === focused)?.focus({ preventScroll: true });
 }
@@ -236,6 +244,101 @@ function follow(id) {
   };
 }
 
+// The timeline of the panel.
+const timeline = document.getElementById('timeline');
+const past = document.getElementById('segments');
+let asking = null; // the factory whose timeline is on its way
+
+function moment(time) {
+  return new Date(time).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
+// A segment takes the colour of the state it is: an agent works, gates check.
+const colours = { agent: 'working', gates: 'checking' };
+
+// Draws what a factory did, or nothing. The last segment of a running factory
+// goes on; any other without an end stopped at a time the log does not say.
+function draw(did, running, repo) {
+  const now = Date.now();
+  const segments = (did?.segments ?? []).map((segment, i, all) => {
+    const last = i === all.length - 1;
+    const start = Date.parse(segment.start);
+    const end = segment.end ? Date.parse(segment.end) : last && running ? now : null;
+    const what = segment.kind === 'agent' ? segment.label : [segment.kind, segment.label].filter(Boolean).join(': ');
+    const name = [what, segment.target, segment.outcome].filter(Boolean).join(', ');
+    let time = end === null ? 'end not logged' : duration(end - start);
+    if (end !== null && !segment.end) time += ' so far';
+    return { ...segment, start, end, key: segment.start, name, time: `${moment(start)}, ${time}` };
+  });
+
+  const from = segments[0]?.start;
+  const to = Math.max(...segments.map((segment) => segment.end ?? segment.start));
+  // A segment with no end leaves a hole in the bar.
+  update(document.getElementById('bar'), segments.filter(({ end }) => to > from && end !== null).map((segment) => {
+    const part = element('span', colours[segment.kind] ?? segment.kind, '');
+    part.title = `${segment.name} (${segment.time})`;
+    part.style.left = `${(100 * (segment.start - from)) / (to - from)}%`;
+    part.style.width = `calc(${(100 * (segment.end - segment.start)) / (to - from)}% - 2px)`;
+    return part;
+  }));
+  const ends = to > from ? [moment(from), moment(to)] : [];
+  update(document.getElementById('span'), ends.map((text) => element('span', '', text)));
+
+  const totals = did ? [
+    ['Working', duration(did.workingSeconds * 1000)],
+    ['Waiting for you', duration(did.waitingSeconds * 1000)],
+    ['PRs merged', did.merged],
+    ['PRs sent back', did.sentBack],
+  ] : [];
+  update(document.getElementById('totals'), totals.map(([term, value]) => {
+    const total = element('div', '', '');
+    total.append(element('dt', '', term), element('dd', '', value));
+    return total;
+  }));
+
+  // The segment at the top of the list stays there when newer ones come above.
+  const top = past.scrollTop;
+  const seen = top ? [...past.children].find((item) => item.offsetTop + item.offsetHeight > top) : null;
+  const offset = seen ? seen.offsetTop - top : 0;
+  update(past, segments.reverse().map((segment) => {
+    const item = element('li', colours[segment.kind] ?? segment.kind, '');
+    item.dataset.start = segment.key;
+    item.append(linked(element('strong', '', segment.name), repo), ' ', element('span', '', segment.time));
+    return item;
+  }));
+  const same = seen && [...past.children].find((item) => item.dataset.start === seen.dataset.start);
+  if (same) past.scrollTop = same.offsetTop - offset;
+}
+
+// Asks for the timeline of the factory, one request at a time, and draws it.
+async function showTimeline(factory) {
+  const id = factory.container;
+  const notice = document.getElementById('timeline-notice');
+  if (timeline.dataset.factory !== id) {
+    timeline.dataset.factory = id;
+    timeline.classList.remove('outdated');
+    notice.textContent = 'Reading';
+    draw(null);
+  }
+  if (asking === id) return;
+  asking = id;
+  try {
+    const response = await fetch(`api/factories/${encodeURIComponent(id)}/timeline`, { signal: AbortSignal.timeout(30000) });
+    if (!response.ok) throw new Error(await response.text());
+    const did = await response.json();
+    if (timeline.dataset.factory !== id) return;
+    draw(did, factory.state !== 'down', factory.repo);
+    timeline.classList.remove('outdated');
+    notice.textContent = did.segments.length ? '' : 'Nothing logged in the last 24 hours.';
+  } catch (error) {
+    if (timeline.dataset.factory !== id) return;
+    timeline.classList.add('outdated');
+    notice.textContent = `Cannot read the timeline: ${error.message}`;
+  } finally {
+    if (asking === id) asking = null;
+  }
+}
+
 // Opens, fills or closes the panel. A refresh never closes it: a factory that is
 // gone is said to be.
 function showPanel() {
@@ -253,9 +356,12 @@ function showPanel() {
   body.classList.toggle('outdated', problem !== '');
   document.getElementById('panel-notice').textContent = problem || (factory ? '' : `No factory named ${id} is listed.`);
   if (!panel.open) openPanel();
+  timeline.hidden = !factory;
   document.getElementById('logs').hidden = !factory;
-  if (factory) follow(id);
-  else if (stream?.id !== id) unfollow();
+  if (factory) {
+    showTimeline(factory);
+    follow(id);
+  } else if (stream?.id !== id) unfollow();
 }
 
 // Escape and the button close the dialog by themselves: the fragment follows,

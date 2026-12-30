@@ -20,6 +20,14 @@
     <form method="dialog"><button>Close</button></form>
     <p id="panel-notice" role="status"></p>
     <div id="panel-body"></div>
+    <section id="timeline" aria-labelledby="timeline-title">
+      <h3 id="timeline-title">Timeline, last 24 hours</h3>
+      <p id="timeline-notice" role="status"></p>
+      <dl id="totals"></dl>
+      <div id="bar" aria-hidden="true"></div>
+      <p id="span"></p>
+      <ol id="segments" tabindex="0" aria-label="Segments, newest first"></ol>
+    </section>
     <section id="logs" aria-labelledby="logs-title">
       <h3 id="logs-title">Log</h3>
       <fieldset>

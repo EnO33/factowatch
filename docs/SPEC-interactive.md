@@ -45,7 +45,9 @@ the timeline and the logs.
   when no line says how a run ended. A line about another pull request says nothing of how
   gates ended.
 - The panel shows a horizontal bar and the list under it, plus totals: time working, time
-  waiting for the human, PRs merged, PRs sent back.
+  waiting for the human, PRs merged, PRs sent back. It covers the last 24 hours and is read again
+  at each refresh. The list is newest first. A segment whose end the log does not say is listed
+  as such and leaves a hole in the bar.
 - A log that starts in the middle of a step yields no invented start time.
 
 ### Browser notifications
