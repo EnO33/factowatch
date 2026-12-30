@@ -12,7 +12,7 @@ See [VISION.md](VISION.md) for the aim and [docs/SPEC.md](docs/SPEC.md) for the 
 - [x] M4 Page
 - [x] M5 Demo mode
 - [x] M6 Generic protocol
-- [ ] M7 Packaging
+- [x] M7 Packaging
 - [ ] M8 README
 - [ ] M9 Showcase
 
@@ -41,6 +41,21 @@ go run ./cmd/factowatch --demo                      # fake factories, no Docker 
 
 The container labels `factowatch.name` and `factowatch.stuck-after` set the display name and
 the delay of one factory. Requests whose `Host` is not `localhost` or a loopback address are refused.
+
+### Run with Docker Compose
+
+From the root of the repository:
+
+```sh
+docker compose up -d --build   # then open http://127.0.0.1:8080/
+docker compose down            # stop it
+```
+
+The container mounts `/var/run/docker.sock`. That socket grants control of the host:
+factowatch only sends GET requests, but run it only if you trust the code you build.
+The port is published on 127.0.0.1 only. Keep it so: the page has no authentication and shows
+text from your logs. With a Docker Engine older than 28.0.0, hosts on the same network segment
+can still reach such a port ([moby/moby#45610](https://github.com/moby/moby/issues/45610)).
 
 ### Report from any factory
 
