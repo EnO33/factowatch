@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/xml"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/EnO33/factowatch/internal/factory"
+	"github.com/EnO33/factowatch/internal/parser"
 )
 
 func get(t *testing.T, host, path string) *httptest.ResponseRecorder {
@@ -79,5 +81,43 @@ func TestPageMarksTheCurrentStep(t *testing.T) {
 	}
 	if style := get(t, "localhost", "/style.css").Body.String(); !strings.Contains(style, "[aria-current]") {
 		t.Error("style.css does not highlight the current step")
+	}
+}
+
+// The tab shows one of these. They are files: the security policy refuses a
+// data: picture.
+func TestFavicons(t *testing.T) {
+	for _, name := range []string{"/ok.svg", "/alert.svg", "/unknown.svg"} {
+		rec := get(t, "localhost", name)
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/svg+xml" {
+			t.Errorf("%s: got %d %q", name, rec.Code, rec.Header().Get("Content-Type"))
+		}
+		if err := xml.Unmarshal(rec.Body.Bytes(), new(struct{})); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if page := get(t, "localhost", "/").Body.String(); !strings.Contains(page, `href="ok.svg"`) {
+		t.Error("the page does not start with an icon")
+	}
+}
+
+// No script runs here, so this reads the source: every state is counted, and the
+// title and the icon follow the stuck and failed factories.
+func TestPageSummarisesTheStates(t *testing.T) {
+	script := get(t, "localhost", "/app.js").Body.String()
+	states := []parser.State{factory.Stuck, parser.Failed, parser.Waiting, factory.Down,
+		parser.Paused, parser.Working, parser.Checking, parser.Idle, parser.Unknown}
+	for _, state := range states {
+		if !strings.Contains(script, "'"+string(state)+"'") {
+			t.Errorf("app.js does not count %s", state)
+		}
+	}
+	for _, part := range []string{"document.title", "'alert.svg'", "'ok.svg'", "'unknown.svg'", "'summary'"} {
+		if !strings.Contains(script, part) {
+			t.Errorf("app.js does not hold %q", part)
+		}
+	}
+	if page := get(t, "localhost", "/").Body.String(); !strings.Contains(page, `id="summary"`) {
+		t.Error("the page has no summary")
 	}
 }

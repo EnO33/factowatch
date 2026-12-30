@@ -90,6 +90,12 @@ another agent. In the generic
 protocol it goes away on a `step` outside the five, on `paused` and on an `idle` that does not end
 a run. A `down` factory shows no pipeline.
 
+## At a glance
+Above the cards, the page counts the factories in each state, `stuck`, `failed`, `waiting` and
+`down` first; a state with none is left out. The title of the tab and its icon tell when factories
+are `stuck` or `failed`. When the factories cannot be read, both say so rather than keep the last
+news. Text is large and the cards share the width of the screen.
+
 ## Stuck
 `working` or `checking` for longer than `--stuck-after` (default 45m, label
 `factowatch.stuck-after` overrides) becomes `stuck`. The orchestrator is silent while an agent
