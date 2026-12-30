@@ -57,8 +57,10 @@ go run ./cmd/factowatch --demo   # one fake factory in each state
 One page shows the factories of the local Docker daemon, a card each: state, step, detail,
 duration and last error. The error shows its age and disappears once its pull request or step
 progresses ([rules](docs/SPEC.md#errors-and-warnings)). Stuck, failed and waiting factories
-come first. It refreshes every 5 s and follows the light or dark setting of the browser. The
-same list is available as JSON.
+come first. A card also shows the steps of the pipeline (developer, reviewer, security, gates,
+merge) that its log has named, with the current one highlighted
+([rules](docs/SPEC.md#pipeline)). It refreshes every 5 s and follows the light or dark setting of
+the browser. The same list is available as JSON.
 A container is listed if it has the label `factowatch.enable=true`, is named with `--watch`,
 or its recent logs hold a line of the orchestrator or of the generic protocol
 (see [docs/SPEC.md](docs/SPEC.md)).
@@ -92,8 +94,9 @@ echo '::factowatch:: {"state":"idle","detail":"build finished"}'
 ```
 
 `state` is `working`, `checking`, `idle`, `waiting` (needs you), `paused` or `failed`; `step`
-and `detail` are optional. These lines must reach the log of the container, so run them as its
-main process or one it starts. A container that has exited shows as `down`.
+and `detail` are optional. A `step` of `developer`, `reviewer`, `security`, `gates` or `merge`
+shows on the pipeline of the card. These lines must reach the log of the container, so run them
+as its main process or one it starts. A container that has exited shows as `down`.
 
 ## Status
 
@@ -109,6 +112,6 @@ main process or one it starts. A container that has exited shows as `down`.
 - [x] M9a Showcase page
 - [x] M9b Releases
 - [x] M10 Fresh errors
-- [ ] M11 Pipeline view
+- [x] M11 Pipeline view
 - [ ] M12 At a glance
 - [ ] M13 Links

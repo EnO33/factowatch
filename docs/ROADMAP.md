@@ -14,6 +14,6 @@ One item, one PR. Tick the box in the PR that completes it.
 - [x] **M9a Showcase page.** SVG logo and banner (light and dark), README with a one line pitch, badges (CI, Go version, license), a screenshot of `--demo`, quickstart, protocol example and `CONTRIBUTING.md`. Done when the README shows what the tool does without scrolling.
 - [x] **M9b Releases.** A release workflow publishing binaries and a container image on tags. Done when pushing a tag publishes both.
 - [x] **M10 Fresh errors.** A warning or error shows its age and disappears once the same target progresses or a later agent or merge succeeds on it. Update `docs/SPEC.md`. Done when a table test covers each case.
-- [ ] **M11 Pipeline view.** Each card shows developer, reviewer, security, gates, merge with the current step highlighted. A step a factory never logs is not shown. Done when `--demo` shows it at every step, light and dark.
+- [x] **M11 Pipeline view.** Each card shows developer, reviewer, security, gates, merge with the current step highlighted. A step a factory never logs is not shown. Done when `--demo` shows it at every step, light and dark.
 - [ ] **M12 At a glance.** Summary header with counts, larger cards filling the width, tab title and favicon reflecting stuck or failed factories. Done when readable from two metres on a desktop screen and on a phone.
 - [ ] **M13 Links.** PR and issue numbers link to GitHub when the repository is known from the logs. Done when a log line cannot produce a link outside github.com.

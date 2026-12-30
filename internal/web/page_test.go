@@ -67,3 +67,17 @@ func TestScriptShowsTheAgeOfTheError(t *testing.T) {
 		}
 	}
 }
+
+// No script runs here, so this reads the source: the steps come from the answer
+// and the current one is marked for the eye and for a screen reader.
+func TestPageMarksTheCurrentStep(t *testing.T) {
+	script := get(t, "localhost", "/app.js").Body.String()
+	for _, part := range []string{"factory.pipeline", "factory.stage", "'aria-current', 'step'"} {
+		if !strings.Contains(script, part) {
+			t.Errorf("app.js does not hold %q", part)
+		}
+	}
+	if style := get(t, "localhost", "/style.css").Body.String(); !strings.Contains(style, "[aria-current]") {
+		t.Error("style.css does not highlight the current step")
+	}
+}

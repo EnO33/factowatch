@@ -13,6 +13,17 @@ function minutes(since) {
   return total < 60 ? `${total} min` : `${Math.floor(total / 60)} h ${total % 60} min`;
 }
 
+// The steps of the pipeline the factory has logged, the current one marked.
+function pipeline(steps, current) {
+  const list = element('ol', 'pipeline', '');
+  for (const step of steps) {
+    const item = element('li', '', step);
+    if (step === current) item.setAttribute('aria-current', 'step');
+    list.append(item);
+  }
+  return list;
+}
+
 function card(factory) {
   const node = element('article', factory.state, '');
   const add = (tag, className, text) => {
@@ -20,6 +31,7 @@ function card(factory) {
   };
   add('h2', 'name', factory.name);
   add('p', 'state', factory.state);
+  if (factory.pipeline) node.append(pipeline(factory.pipeline, factory.stage));
   add('p', 'step', factory.step);
   if (factory.since) {
     const prefix = factory.state === 'stuck' ? 'no progress for' : 'for';

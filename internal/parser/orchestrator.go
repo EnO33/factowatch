@@ -20,6 +20,10 @@ type rule struct {
 // they do not answer a factory that is waiting for the board.
 var idleSummary = regexp.MustCompile(`^(?:the factory is idle: (.*)|nothing to do)$`)
 
+// stageMessage matches the messages that name a step of the pipeline: the one
+// non empty group is the step.
+var stageMessage = regexp.MustCompile(`^(?:[→✓✗⚠] (developer|reviewer|security)[: ]|(gates) on |✓ PR #\d+ (merge)d$|✗ (merge) of )`)
+
 var rules = []rule{
 	on(`^starting \(repo=([^,]*), wip=\d+\)$`, func(m []string, _ time.Time) Status {
 		return Status{State: Idle, Detail: m[1]}
@@ -90,6 +94,12 @@ func orchestrator(line string, prev State) (event, bool) {
 				progress: next.State == Checking || strings.HasPrefix(m[0], "✓ "),
 				merged:   strings.HasPrefix(m[0], "✓ PR #"),
 			}
+			if s := stageMessage.FindStringSubmatch(m[0]); s != nil {
+				said.stage = strings.Join(s[1:], "")
+			}
+			// A pause, a rest that names nothing and reports nothing wrong, or a
+			// mission for an agent outside the pipeline.
+			said.leaves = next.State == Paused || next.State == Working || next.Step == "" && next.LastError == ""
 			if next.State == Working {
 				said.target = cmp.Or(said.target, roadmap)
 			}

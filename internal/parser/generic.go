@@ -2,6 +2,7 @@ package parser
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 )
@@ -41,7 +42,18 @@ func generic(line string, at time.Time, prev State, step string) (event, bool) {
 			target = said.Step
 		}
 	}
+	// A step of the pipeline is named by step, or is the gates when checking.
+	// Without a step the factory stays where it was, unless it rests or pauses.
+	var stage string
+	switch {
+	case slices.Contains(pipeline, said.Step):
+		stage = said.Step
+	case said.State == Checking:
+		stage = "gates"
+	}
 	return event{
+		stage:    stage,
+		leaves:   said.Step != "" || said.State == Paused || said.State == Idle && !ends,
 		Status:   status,
 		target:   target,
 		progress: said.State == Checking || ends,

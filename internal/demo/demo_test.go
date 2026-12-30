@@ -33,8 +33,15 @@ func TestEveryState(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := map[parser.State]int{}
+			stages := map[string]bool{}
 			for _, f := range factories {
 				got[f.State]++
+				stages[f.Stage] = true
+			}
+			for _, stage := range []string{"developer", "reviewer", "security", "gates", "merge"} {
+				if !stages[stage] {
+					t.Errorf("no factory at %s", stage)
+				}
 			}
 			for _, state := range states {
 				if got[state] != 1 {
