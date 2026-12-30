@@ -1,13 +1,26 @@
-# factowatch
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
+    <img alt="factowatch" src="docs/assets/banner-light.svg" width="560">
+  </picture>
+</h1>
+
+**One screen for what each local software factory is doing, since when, and whether it needs you.**
+
+[![CI](https://github.com/EnO33/factowatch/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/EnO33/factowatch/actions/workflows/ci.yml)
+[![Go 1.27.5](https://img.shields.io/badge/Go-1.27.5-00ADD8)](go.mod)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/demo-dark.png">
+  <img alt="The factowatch page in demo mode: a card per factory with its state, step and duration, stuck, failed and waiting first" src="docs/assets/demo-light.png" width="960">
+</picture>
 
 A green container says nothing about a factory that has not moved for forty minutes.
-factowatch is one web page that shows what each local software factory running in Docker is
-doing, since when, and whether it needs you. A software factory here is a container that works
-on its own, such as a loop of coding agents, and logs its steps.
-It never starts, stops or steers anything.
-See [VISION.md](VISION.md) for the aim and [docs/SPEC.md](docs/SPEC.md) for the behaviour.
-
-*Screenshot: to be added.*
+A software factory here is a container that works on its own, such as a loop of coding agents,
+and logs its steps. factowatch never starts, stops or steers anything.
+See [VISION.md](VISION.md) for the aim, [docs/SPEC.md](docs/SPEC.md) for the behaviour and
+[CONTRIBUTING.md](CONTRIBUTING.md) to change it.
 
 ## Quick start
 
@@ -91,4 +104,5 @@ main process or one it starts. A container that has exited shows as `down`.
 - [x] M6 Generic protocol
 - [x] M7 Packaging
 - [x] M8 README
-- [ ] M9 Showcase
+- [x] M9a Showcase page
+- [ ] M9b Releases
