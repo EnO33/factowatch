@@ -1,0 +1,53 @@
+# Specification (v1)
+
+## Source
+Docker Engine API over the unix socket (`/var/run/docker.sock`, flag `--docker-sock`):
+`GET /containers/json?all=1` and `GET /containers/{id}/logs?stdout=1&stderr=1&tail=500`.
+Without a TTY the log stream is multiplexed: an 8 byte header (stream type, 3 zero bytes,
+big endian uint32 length) precedes each frame. With a TTY it is raw. Handle both.
+On Docker Desktop for Windows the binary runs in a container with the socket mounted.
+
+A container is a factory if it has the label `factowatch.enable=true`, is named with `--watch`,
+or its recent logs contain a line one of the parsers recognises. The display name is the label
+`factowatch.name`, else the Compose project, else the container name.
+
+## States
+`working`, `checking` (gates), `idle`, `waiting` (needs the human), `paused`, `failed`,
+`stuck` (derived), `down` (container not running), `unknown`.
+
+## Parser 1: orchestrator logs
+Line: `2026-12-30T10:00:00Z [orchestrator] <message>`
+
+| Message | State | Step / detail |
+|---|---|---|
+| `starting (repo=R, wip=N)` | idle | repository R |
+| `→ <agent>: <mission>` | working | agent, mission |
+| `✓ <agent> (log: ...)` | idle | last finished agent |
+| `✗ <agent> failed (...). Pausing Ns. ...` | failed | retry at time + N |
+| `⚠ <agent> had no effect on <target>: ...` | idle | warning |
+| `gates on PR #N (<sha>)` | checking | PR N |
+| `✓ PR #N merged` | idle | last merge |
+| `✗ PR #N sent back to changes-requested` | idle | warning |
+| `✗ PR #N: ... blocked for the board`, `✗ merge of PR #N refused ...` | waiting | PR N |
+| `the factory is waiting for the board: <list>` | waiting | list |
+| `the factory is idle: <summary>`, `nothing to do` | idle | keep an earlier `waiting` |
+| `factory:halt issue open: paused`, `factory:halt state unreadable: ...` | paused | halt |
+| `workspace disk above N GB: paused` | paused | disk |
+
+Unknown messages change nothing. The state is the fold of the lines in order, and `since` is the
+time of the line that entered the current state or step (repeats do not reset it).
+
+## Parser 2: generic protocol
+Any factory can print, on its own line:
+`::factowatch:: {"state":"working","step":"reviewer","detail":"PR #12"}`
+`since` is the Docker timestamp of the line.
+
+## Stuck
+`working` or `checking` for longer than `--stuck-after` (default 45m, label
+`factowatch.stuck-after` overrides) becomes `stuck`. The orchestrator is silent while an agent
+runs, so duration is the only signal: the page says "no progress for 52 min", not "crashed".
+
+## Output
+`GET /api/factories` returns JSON. `GET /` is one page: a card per factory (colour and text
+label, step, detail, duration, last error), `stuck`, `failed` and `waiting` first, refreshed every
+5 s, readable on a phone, light and dark. `--demo` serves fake factories without Docker.
