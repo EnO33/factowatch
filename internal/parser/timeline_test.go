@@ -94,7 +94,7 @@ func TestTimeline(t *testing.T) {
 			generic(9, `{"state":"idle"}`),
 		}, false, Timeline{WorkingSeconds: 9 * 60, Segments: []Segment{
 			seg("agent", "build", "PR #2", 0, 5, "done"),
-			seg("gates", "", "", 5, 9, "done"),
+			seg("gates", "", "PR #2", 5, 9, "done"),
 			seg("idle", "", "", 9, -1, ""),
 		}}},
 		{"a new target in the same step", []Line{
@@ -121,6 +121,32 @@ func TestTimeline(t *testing.T) {
 		}, false, Timeline{WaitingSeconds: 100 * 60, Segments: []Segment{
 			seg("waiting", "", "PR #6", 0, 10, ""),
 			seg("waiting", "", "PR #5", 10, -1, ""),
+		}}},
+		// Nothing says when the container stopped before it started again.
+		{"a mission cut short by a restart", []Line{
+			said(0, "→ developer: implement PR #6"),
+			said(70, "starting (repo=a/b, wip=1)"),
+			said(71, "→ developer: implement PR #6"),
+		}, false, Timeline{WorkingSeconds: 29 * 60, Segments: []Segment{
+			seg("agent", "developer", "PR #6", 0, -1, ""),
+			seg("idle", "", "", 70, 71, ""),
+			seg("agent", "developer", "PR #6", 71, -1, ""),
+		}}},
+		{"a wait cut short by a restart", []Line{
+			said(0, "✗ PR #6: three rounds, blocked for the board"),
+			said(70, "starting (repo=a/b, wip=1)"),
+		}, false, Timeline{Segments: []Segment{
+			seg("waiting", "", "PR #6", 0, -1, ""),
+			seg("idle", "", "", 70, -1, ""),
+		}}},
+		{"gates on another pull request say nothing of the first", []Line{
+			said(0, "gates on PR #6 (abc)"),
+			said(5, "gates on PR #7 (def)"),
+			said(9, "✓ PR #8 merged"),
+		}, false, Timeline{WorkingSeconds: 9 * 60, Merged: 1, Segments: []Segment{
+			seg("gates", "", "PR #6", 0, 5, ""),
+			seg("gates", "", "PR #7", 5, 9, ""),
+			seg("idle", "", "", 9, -1, ""),
 		}}},
 		{"a run going on counts until now", []Line{said(70, "→ developer: go on")}, false,
 			Timeline{WorkingSeconds: 30 * 60, Segments: []Segment{seg("agent", "developer", "roadmap", 70, -1, "")}}},

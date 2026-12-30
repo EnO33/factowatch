@@ -9,11 +9,13 @@ import (
 
 // Segment is a stretch of time a factory spent doing one thing.
 type Segment struct {
-	Kind    string    `json:"kind"`             // agent, gates, waiting, paused, failed or idle
-	Label   string    `json:"label,omitempty"`  // the agent, or the cause of a pause
-	Target  string    `json:"target,omitempty"` // a pull request or the roadmap
-	Start   time.Time `json:"start"`
-	End     time.Time `json:"end,omitzero"` // zero for the last one, which is not over
+	Kind   string    `json:"kind"`             // agent, gates, waiting, paused, failed or idle
+	Label  string    `json:"label,omitempty"`  // the agent, or the cause of a pause
+	Target string    `json:"target,omitempty"` // a pull request or the roadmap
+	Start  time.Time `json:"start"`
+	// End is zero when the log does not say when the segment ended: it is the last
+	// one, or the factory started again.
+	End     time.Time `json:"end,omitzero"`
 	Outcome string    `json:"outcome,omitempty"`
 }
 
@@ -28,18 +30,22 @@ type Timeline struct {
 
 // Segments cuts the log, oldest first, into what the factory did. A segment
 // starts at the line that says so: what began before the first line read is left
-// out. The last segment counts in the totals until now, unless now is zero.
+// out. The last segment counts in the totals until now, unless now is zero, and
+// one cut short by a restart not at all.
 func Segments(lines []Line, now time.Time) Timeline {
 	timeline := Timeline{Segments: []Segment{}}
 	var status Status
-	var step string // the step of the work
+	var step, current string // the step and target of the work
 	for _, line := range lines {
 		next, ok := read(line, status.State, step)
 		if !ok {
 			continue
 		}
+		target := next.target
 		if next.State == Working || next.State == Checking {
-			step = cmp.Or(next.Step, step)
+			// A line that names no target is about the one of the work.
+			target = cmp.Or(target, current)
+			current, step = target, cmp.Or(next.Step, step)
 		}
 		status = enter(status, next.Status)
 		if next.merged {
@@ -48,11 +54,11 @@ func Segments(lines []Line, now time.Time) Timeline {
 		if next.sentBack {
 			timeline.SentBack++
 		}
-		timeline.add(segment(status, next.target, next.Since), next)
+		timeline.add(segment(status, target, next.Since), next)
 	}
-	for _, s := range timeline.Segments {
+	for i, s := range timeline.Segments {
 		end := s.End
-		if end.IsZero() {
+		if end.IsZero() && i == len(timeline.Segments)-1 {
 			end = now
 		}
 		if end.IsZero() {
@@ -109,9 +115,12 @@ func (t *Timeline) add(s Segment, said event) {
 		if last.Kind == s.Kind && last.Label == s.Label && (s.Target == "" || s.Target == last.Target) {
 			return
 		}
-		last.End = s.Start
+		// Nothing says when a factory that starts again had stopped.
+		if !said.starts {
+			last.End = s.Start
+		}
 		if last.Outcome == "" {
-			last.Outcome = outcome(last.Kind, said)
+			last.Outcome = outcome(*last, said)
 		}
 	}
 	t.Segments = append(t.Segments, s)
@@ -119,9 +128,12 @@ func (t *Timeline) add(s Segment, said event) {
 
 // outcome is how a run of an agent or of the gates ended, "" when the line that
 // follows it does not say.
-func outcome(kind string, said event) string {
+func outcome(run Segment, said event) string {
+	kind := run.Kind
+	// What a line says of another pull request is not how these gates ended.
+	other := pullRequest.FindString(said.target)
 	switch {
-	case kind != "agent" && kind != "gates":
+	case kind != "agent" && kind != "gates", kind == "gates" && other != "" && other != run.Target:
 		return ""
 	case said.merged && kind == "gates":
 		return "merged"

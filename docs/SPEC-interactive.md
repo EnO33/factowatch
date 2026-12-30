@@ -38,8 +38,12 @@ the timeline and the logs.
   fewer when they exceed 16 MiB. Time working is the agent and gates segments.
 - The last segment has no end. It counts until now, or not at all when the container is not
   running: the log does not say when it stopped.
+- A segment cut short by a `starting` line has no end either, and never counts: the factory
+  stopped at a time the log does not say. A generic factory has no such line.
+- An agent or gates line that names no target is about the one of the work.
 - An outcome is `done`, `no effect`, `merged`, `sent back`, `blocked` or `failed`, and is left out
-  when no line says how a run ended.
+  when no line says how a run ended. A line about another pull request says nothing of how
+  gates ended.
 - The panel shows a horizontal bar and the list under it, plus totals: time working, time
   waiting for the human, PRs merged, PRs sent back.
 - A log that starts in the middle of a step yields no invented start time.
