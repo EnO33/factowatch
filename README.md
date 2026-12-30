@@ -111,9 +111,15 @@ factory finishes its current step, then stops taking work, and the panel says so
 issue labelled `factory:halt`, and `resume` closes the open ones. The repository must be named with
 `--repo owner/name` (repeatable, or `FACTOWATCH_REPOS`, separated by commas or spaces) and its owner
 needs a token in `FACTOWATCH_GITHUB_TOKEN_<OWNER>` (upper case, `-` becomes `_`), with Issues read
-and write. The confirmation names the repository, which each request sends as `{"repo":"owner/name"}`:
+and write, and Pull requests read and write for a retry. The confirmation names the repository, which each request sends as `{"repo":"owner/name"}`:
 if the factory names another one by then, nothing is written. `GET /api/factories/NAME/halt` says
 whether it is halted.
+A blocked pull request can be retried the same way, through the API only: the page has no button for
+it. When a factory of a repository named with `--repo` is `waiting` on a pull request,
+`GET /api/factories/NAME/retry` gives its title and last comments, and a protected `POST` to the
+action `retry` with `{"repo":"owner/name","pr":7,"text":"..."}` posts the text as it is, then
+replaces `status:blocked` by `status:in-review`, or removes `blocked`
+([rules](docs/SPEC-interactive.md#retry-a-blocked-pull-request)).
 To run it without a container, you need the Go version named in `go.mod` and access to the Docker
 socket (not needed for `--demo`):
 
@@ -188,6 +194,7 @@ as its main process or one it starts. A container that has exited shows as `down
 - [x] M20 GitHub client
 - [x] M21a Factory pause and resume, server
 - [x] M21b Factory pause and resume in the panel
-- [ ] M22 Retry a blocked PR
+- [x] M22a Retry a blocked PR, server
+- [ ] M22b Retry a blocked PR in the panel
 - [ ] M23 Deployment and docs
 - [ ] M24 Hardening

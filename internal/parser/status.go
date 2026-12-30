@@ -5,6 +5,8 @@ import (
 	"cmp"
 	"regexp"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -58,6 +60,20 @@ var agentName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 
 // maxAgents is how many agents outside the known steps a pipeline holds.
 const maxAgents = 8
+
+// PullRequestNumber returns the number of the first pull request the texts name,
+// taken in order, or 0.
+func PullRequestNumber(texts ...string) int {
+	for _, text := range texts {
+		if name := pullRequest.FindString(text); name != "" {
+			// A number too large to hold is none.
+			if n, err := strconv.Atoi(strings.TrimPrefix(name, "PR #")); err == nil {
+				return n
+			}
+		}
+	}
+	return 0
+}
 
 // roadmap is the target of a mission that names no pull request.
 const roadmap = "roadmap"

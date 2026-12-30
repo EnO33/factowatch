@@ -50,7 +50,7 @@ func TestPauseThenResume(t *testing.T) {
 		action factory.Action
 		halted bool
 	}{{factory.Halt, true}, {factory.Resume, false}} {
-		if _, err := w.Act(context.Background(), "alpha", step.action, "owner/name"); err != nil {
+		if _, err := w.Act(context.Background(), "alpha", step.action, factory.Confirmed{Repo: "owner/name"}); err != nil {
 			t.Fatalf("%s: %v", step.action, err)
 		}
 		if halted, err := w.Halted(context.Background(), "alpha"); err != nil || halted != step.halted {

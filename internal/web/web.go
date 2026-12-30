@@ -36,11 +36,12 @@ type Opener func(ctx context.Context, id string) (factory.Tail, error)
 // factory.ErrUnknown.
 type Historian func(ctx context.Context, id string, since time.Time) (parser.Timeline, error)
 
-// Actions is what the write routes need: what does an action, and what says
-// whether a factory is halted.
+// Actions is what the write routes need: what does an action, what says whether
+// a factory is halted and what reads the pull request it waits on.
 type Actions struct {
 	Do     Actor
 	Halted func(ctx context.Context, id string) (bool, error)
+	Review func(ctx context.Context, id string) (factory.Review, error)
 }
 
 // Handler routes every request factowatch answers. The write routes exist only
@@ -59,6 +60,7 @@ func Handler(shutdown context.Context, act *Actions, list Lister, open Opener, h
 		mux.HandleFunc("/api/factories/{id}/actions/{action}", guard(token, runAction(shutdown, act.Do, audit)))
 		mux.HandleFunc("GET /api/audit", audit.recent)
 		mux.HandleFunc("GET /api/factories/{id}/halt", haltState(act.Halted))
+		mux.HandleFunc("GET /api/factories/{id}/retry", reading("pull request", act.Review))
 	}
 	mux.HandleFunc("GET /{$}", index(token))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/EnO33/factowatch/internal/docker"
+	"github.com/EnO33/factowatch/internal/factory"
 	"github.com/EnO33/factowatch/internal/parser"
 )
 
@@ -75,11 +76,14 @@ type Source struct {
 	mu      sync.Mutex
 	changed map[string]string // the state of the containers an action was run on
 	halted  map[string]bool   // the repositories with an open halt issue
+	labels  []string          // of the one blocked pull request
+	said    []factory.Comment // on it, since the demo started
 }
 
 // New returns a demo with every container as it starts.
 func New(now func() time.Time) *Source {
-	return &Source{Now: now, changed: map[string]string{}, halted: map[string]bool{pausedRepo: true}}
+	return &Source{Now: now, changed: map[string]string{}, halted: map[string]bool{pausedRepo: true},
+		labels: []string{"status:blocked"}}
 }
 
 func (s *Source) state(f fake) string {
@@ -135,6 +139,47 @@ func (s *Source) halt(repo string, halted bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.halted[repo] = halted
+	return nil
+}
+
+// PullRequest returns the one fake pull request, whatever is asked for.
+func (s *Source) PullRequest(ctx context.Context, repo string, number int) (factory.PullRequest, error) {
+	comments, err := s.Comments(ctx, repo, number, 0)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return factory.PullRequest{Title: "feat: keep the old flag as an alias",
+		Labels: slices.Clone(s.labels), Comments: len(comments)}, err
+}
+
+// Comments returns those of the fake pull request.
+func (s *Source) Comments(context.Context, string, int, int) ([]factory.Comment, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]factory.Comment{{Author: "reviewer", At: s.Now().Add(-100 * time.Minute),
+		Body: "Third round: should the old flag stay as an alias? The board has to decide."}}, s.said...), nil
+}
+
+// Comment adds one to the fake pull request.
+func (s *Source) Comment(_ context.Context, _ string, _ int, text string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.said = append(s.said, factory.Comment{Author: "you", At: s.Now(), Body: text})
+	return nil
+}
+
+// AddLabel labels the fake pull request.
+func (s *Source) AddLabel(_ context.Context, _ string, _ int, label string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.labels = append(s.labels, label)
+	return nil
+}
+
+// RemoveLabel removes a label of the fake pull request.
+func (s *Source) RemoveLabel(_ context.Context, _ string, _ int, label string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.labels = slices.DeleteFunc(s.labels, func(l string) bool { return l == label })
 	return nil
 }
 

@@ -110,6 +110,17 @@ No CORS header is ever sent. `Content-Security-Policy: default-src 'self'` and
 ### Retry a blocked pull request
 - Available when a factory is `waiting` on a PR. The panel shows the title and the last comments
   (plain text) and a required text field for the decision.
+- The pull request is the first `PR #N` in the detail of the waiting factory, else in its step.
+  `GET /api/factories` names it in `retry`, for a factory that says `"halt": true`.
+- `GET /api/factories/{id}/retry` (only with `--allow-actions`) answers
+  `{"repo":"owner/name","pr":7,"title":"...","blocked":true,"comments":[{"author":"...","at":"<RFC3339>","body":"..."}]}`,
+  with the last 10 comments of the conversation, oldest first. Review comments on the code are not
+  read. A browser asking from another origin gets 403.
+- `POST /api/factories/{id}/actions/retry`, protected and audited as the other actions, takes
+  `{"repo":"owner/name","pr":7,"text":"..."}`. A text that is empty or only spaces is 400. A
+  repository or pull request that is no longer the one of the factory is 409, as is a pull request
+  without a blocked label. None of these writes anything. The audit target is `owner/name#7`.
+- When the labels cannot all be changed after the comment is posted, the answer says that it was.
 - Posts exactly the text typed by the owner, then replaces the blocked label by the in-review
   label: `status:blocked` to `status:in-review`, or `blocked` removed, depending on which the PR has.
 - Never move it to changes requested: orchestrators count review rounds and would block it again

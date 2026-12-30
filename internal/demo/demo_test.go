@@ -122,7 +122,7 @@ func TestActions(t *testing.T) {
 		{factory.Restart, parser.Working},
 	}
 	for _, step := range steps {
-		if _, err := watcher.Act(context.Background(), "demo-working", step.action, ""); err != nil {
+		if _, err := watcher.Act(context.Background(), "demo-working", step.action, factory.Confirmed{}); err != nil {
 			t.Fatalf("%s: %v", step.action, err)
 		}
 		list, err := watcher.List(context.Background())
@@ -159,7 +159,7 @@ func TestHalt(t *testing.T) {
 	}
 	for i, step := range steps {
 		if step.action != "" {
-			if _, err := watcher.Act(ctx, step.factory, step.action, repoOf(t, watcher, step.factory)); err != nil {
+			if _, err := watcher.Act(ctx, step.factory, step.action, factory.Confirmed{Repo: repoOf(t, watcher, step.factory)}); err != nil {
 				t.Fatalf("step %d: %v", i, err)
 			}
 		}
@@ -183,4 +183,24 @@ func repoOf(t *testing.T, w factory.Watcher, id string) string {
 	}
 	t.Fatalf("no factory %q", id)
 	return ""
+}
+
+// The demo shows a blocked pull request and retries it, without GitHub.
+func TestRetry(t *testing.T) {
+	ctx := context.Background()
+	source := New(time.Now)
+	watcher := factory.Watcher{Source: source, Forge: source, StuckAfter: time.Hour, Now: time.Now}
+	before, err := watcher.Review(ctx, "demo-waiting")
+	if err != nil || !before.Blocked || before.Title == "" || len(before.Comments) == 0 {
+		t.Fatalf("before: %+v, %v", before, err)
+	}
+	asked := factory.Confirmed{Repo: before.Repo, PR: before.PR, Text: "go on"}
+	if _, err := watcher.Act(ctx, "demo-waiting", factory.Retry, asked); err != nil {
+		t.Fatal(err)
+	}
+	after, err := watcher.Review(ctx, "demo-waiting")
+	if err != nil || after.Blocked || len(after.Comments) != len(before.Comments)+1 ||
+		after.Comments[len(after.Comments)-1].Body != "go on" {
+		t.Errorf("after: %+v, %v", after, err)
+	}
 }

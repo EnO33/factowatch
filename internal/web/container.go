@@ -25,14 +25,14 @@ const actionTimeout = 2 * time.Minute
 // than the server waits for its requests.
 const actionGrace = 4 * time.Second
 
-// Actor does action to the factory named by id, and returns its display name. A
-// halt or a resume writes to repo only, the repository the owner confirmed.
-type Actor func(ctx context.Context, id string, action factory.Action, repo string) (string, error)
+// Actor does action to the factory named by id, and returns its display name. An
+// action on GitHub writes to what the owner confirmed only.
+type Actor func(ctx context.Context, id string, action factory.Action, asked factory.Confirmed) (string, error)
 
 var actions = []factory.Action{factory.Pause, factory.Unpause, factory.Restart, factory.Stop, factory.Start}
 
 // The actions on the factory, through its repository.
-var haltActions = []factory.Action{factory.Halt, factory.Resume}
+var forgeActions = []factory.Action{factory.Halt, factory.Resume, factory.Retry}
 
 // entry is one audit line as the page shows it.
 type entry struct {
@@ -81,16 +81,21 @@ func runAction(shutdown context.Context, act Actor, audit *trail) http.HandlerFu
 	var running sync.Map // the ids with an action under way
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, action := r.PathValue("id"), factory.Action(r.PathValue("action"))
-		if !slices.Contains(actions, action) && !slices.Contains(haltActions, action) {
+		if !slices.Contains(actions, action) && !slices.Contains(forgeActions, action) {
 			http.Error(w, "no such action", http.StatusNotFound)
 			return
 		}
-		// The target of a halt or a resume is the repository, of the others the
-		// container.
-		repo, target := "", id
-		if slices.Contains(haltActions, action) {
-			if repo = confirmed(r); repo != "" {
-				target = repo
+		// The target of a halt or a resume is the repository, of a retry its pull
+		// request, of the others the container.
+		asked, target := factory.Confirmed{}, id
+		if slices.Contains(forgeActions, action) {
+			asked = confirmed(r)
+			switch {
+			case asked.Repo == "":
+			case action == factory.Retry:
+				target = fmt.Sprintf("%s#%d", asked.Repo, asked.PR)
+			default:
+				target = asked.Repo
 			}
 		}
 		if _, busy := running.LoadOrStore(id, true); busy {
@@ -109,7 +114,7 @@ func runAction(shutdown context.Context, act Actor, audit *trail) http.HandlerFu
 		// that has no deadline to move needs none.
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(actionTimeout + 10*time.Second))
 
-		name, err := act(ctx, id, action, repo)
+		name, err := act(ctx, id, action, asked)
 		if err != nil {
 			reason, status := explain(err)
 			audit.record(action, name, target, reason, err)
@@ -121,36 +126,46 @@ func runAction(shutdown context.Context, act Actor, audit *trail) http.HandlerFu
 	}
 }
 
-// confirmed is the repository the body of the request names, "" when it names
-// none: no factory is halted or resumed without one.
-func confirmed(r *http.Request) string {
+// confirmed is what the body of the request says the owner confirmed. It names no
+// repository when it cannot be read: nothing is written to GitHub without one.
+func confirmed(r *http.Request) factory.Confirmed {
 	var body struct {
 		Repo string `json:"repo"`
+		PR   int    `json:"pr"`
+		Text string `json:"text"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		return ""
+		return factory.Confirmed{}
 	}
-	return parser.Repository(body.Repo)
+	return factory.Confirmed{Repo: parser.Repository(body.Repo), PR: body.PR, Text: body.Text}
 }
 
-// haltState answers whether a factory is halted. Each answer costs a request to
+// reading answers what read says of a factory. Each answer costs requests to
 // GitHub, so a browser may only ask from the page itself.
-func haltState(halted func(context.Context, string) (bool, error)) http.HandlerFunc {
+func reading[T any](what string, read func(context.Context, string) (T, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Other clients and old browsers send no such header.
 		if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
 			http.Error(w, "asked from another site", http.StatusForbidden)
 			return
 		}
-		is, err := halted(r.Context(), r.PathValue("id"))
+		answer, err := read(r.Context(), r.PathValue("id"))
 		if err != nil {
-			log.Printf("factowatch: halt state of %q: %q", r.PathValue("id"), err)
+			log.Printf("factowatch: %s of %q: %q", what, r.PathValue("id"), err)
 			reason, status := explain(err)
 			http.Error(w, reason, status)
 			return
 		}
-		writeJSON(w, "halt state", map[string]bool{"halted": is})
+		writeJSON(w, what, answer)
 	}
+}
+
+// haltState answers whether a factory is halted.
+func haltState(halted func(context.Context, string) (bool, error)) http.HandlerFunc {
+	return reading("halt state", func(ctx context.Context, id string) (map[string]bool, error) {
+		is, err := halted(ctx, id)
+		return map[string]bool{"halted": is}, err
+	})
 }
 
 // explain says in a short sentence why a request to Docker or GitHub failed. What
@@ -159,6 +174,16 @@ func explain(err error) (string, int) {
 	var refused *docker.StatusError
 	var forge *github.StatusError
 	switch {
+	case errors.Is(err, factory.ErrPosted):
+		// Said first: the owner must know not to post it again.
+		if errors.As(err, &forge) {
+			return fmt.Sprintf("%s: status %d", factory.ErrPosted, forge.Code), http.StatusBadGateway
+		}
+		return factory.ErrPosted.Error(), http.StatusBadGateway
+	case errors.Is(err, factory.ErrNoText):
+		return factory.ErrNoText.Error(), http.StatusBadRequest
+	case errors.Is(err, factory.ErrNotBlocked):
+		return factory.ErrNotBlocked.Error(), http.StatusConflict
 	case errors.Is(err, factory.ErrUnknown):
 		return factory.ErrUnknown.Error(), http.StatusNotFound
 	case errors.Is(err, factory.ErrState):

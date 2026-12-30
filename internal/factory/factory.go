@@ -32,12 +32,17 @@ type Source interface {
 	Start(ctx context.Context, id string) error
 }
 
-// Forge is where the halt issues of repositories are. *github.Client implements it.
+// Forge is where the halt issues and pull requests of repositories are. *github.Client implements it.
 type Forge interface {
 	Ready(repo string) bool
 	HaltIssues(ctx context.Context, repo string) ([]int, error)
 	OpenHalt(ctx context.Context, repo string) error
 	CloseIssue(ctx context.Context, repo string, number int) error
+	PullRequest(ctx context.Context, repo string, number int) (PullRequest, error)
+	Comments(ctx context.Context, repo string, number, total int) ([]Comment, error)
+	Comment(ctx context.Context, repo string, number int, text string) error
+	AddLabel(ctx context.Context, repo string, number int, label string) error
+	RemoveLabel(ctx context.Context, repo string, number int, label string) error
 }
 
 // Tail gives emit the log of one factory, then each new line, until the log
@@ -53,9 +58,9 @@ var ErrState = errors.New("the container is not in a state for this action")
 // ErrNoForge says that the repository of a factory cannot be acted on.
 var ErrNoForge = errors.New("no GitHub actions for this factory")
 
-// ErrMoved says that a factory no longer names the repository its owner
-// confirmed a halt or a resume for.
-var ErrMoved = errors.New("the repository of this factory is not the one confirmed")
+// ErrMoved says that a factory no longer names the repository or the pull
+// request its owner confirmed an action for.
+var ErrMoved = errors.New("the repository or pull request of this factory is not the one confirmed")
 
 // ErrForge marks a failure that comes from the forge rather than from Docker.
 var ErrForge = errors.New("GitHub request failed")
@@ -64,7 +69,7 @@ var ErrForge = errors.New("GitHub request failed")
 type Action string
 
 // The actions on the container, named after those of Docker, then those on the
-// factory itself, through the halt issues of its repository.
+// factory itself, through its repository.
 const (
 	Pause   Action = "pause"
 	Unpause Action = "unpause"
@@ -73,7 +78,15 @@ const (
 	Start   Action = "start"
 	Halt    Action = "halt"
 	Resume  Action = "resume"
+	Retry   Action = "retry"
 )
+
+// Confirmed is what the owner confirmed with an action that writes to GitHub.
+type Confirmed struct {
+	Repo string
+	PR   int    // of a retry
+	Text string // of a retry: the decision to post
+}
 
 // applicable lists the actions of each state of a container.
 var applicable = map[string][]Action{
@@ -91,6 +104,7 @@ type Factory struct {
 	parser.Status
 	Actions []Action `json:"actions,omitempty"` // those its container allows now
 	Halt    bool     `json:"halt,omitempty"`    // it can be halted and resumed
+	Retry   int      `json:"retry,omitempty"`   // the pull request it waits on, to retry
 }
 
 // Watcher discovers factories.
@@ -165,17 +179,20 @@ func (w Watcher) Timeline(ctx context.Context, name string, since time.Time) (pa
 }
 
 // Act does action to the factory whose container is name, and to no other. It
-// returns the display name of the factory, when there is one. A halt or a resume
-// only writes to repo, the repository the owner confirmed: a log may name another
-// one at any time.
-func (w Watcher) Act(ctx context.Context, name string, action Action, repo string) (string, error) {
+// returns the display name of the factory, when there is one. A halt, a resume or
+// a retry only writes to what the owner confirmed: a log may name another
+// repository or pull request at any time.
+func (w Watcher) Act(ctx context.Context, name string, action Action, asked Confirmed) (string, error) {
 	c, found, err := w.find(ctx, name)
 	if err != nil {
 		return "", err
 	}
-	// A halt is about the repository: the state of the container does not matter.
-	if action == Halt || action == Resume {
-		return found.Name, w.halt(ctx, found, action, repo)
+	// These are about the repository: the state of the container does not matter.
+	switch action {
+	case Halt, Resume:
+		return found.Name, w.halt(ctx, found, action, asked.Repo)
+	case Retry:
+		return found.Name, w.retry(ctx, found, asked)
 	}
 	if !slices.Contains(applicable[c.State], action) {
 		return found.Name, ErrState
@@ -282,7 +299,11 @@ func (w Watcher) inspect(ctx context.Context, c docker.Container) (Factory, bool
 	}
 	name := cmp.Or(c.Labels["factowatch.name"], c.Labels["com.docker.compose.project"], c.Name)
 	halt := w.Forge != nil && w.Forge.Ready(status.Repo)
-	return Factory{Name: name, Container: c.Name, Status: status, Actions: applicable[c.State], Halt: halt}, true
+	f := Factory{Name: name, Container: c.Name, Status: status, Actions: applicable[c.State], Halt: halt}
+	if halt {
+		f.Retry = waitingOn(status)
+	}
+	return f, true
 }
 
 // stuck reports whether a factory has been busy for too long. The label of the
