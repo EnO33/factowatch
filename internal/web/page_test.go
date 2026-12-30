@@ -235,3 +235,34 @@ func TestPipelineOfAnIdleFactory(t *testing.T) {
 		}
 	}
 }
+
+// No script runs here, so this reads the sources: the panel follows the log of
+// its factory, closes the stream with it, filters and highlights the lines,
+// keeps 2000 of them and stops scrolling when the reader scrolls up.
+func TestPanelShowsTheLog(t *testing.T) {
+	tests := []struct{ path, holds string }{
+		{"/", `<ol id="log" tabindex="0" aria-label="Log lines"></ol>`},
+		{"/", `<button type="button" id="resume" hidden>Resume auto scroll</button>`},
+		{"/", `id="filter-steps"`},
+		{"/", `id="filter-problems"`},
+		{"/app.js", "new EventSource(`api/factories/${encodeURIComponent(id)}/logs`)"},
+		// Closing the panel closes the stream, and so does another factory.
+		{"/app.js", "if (!panel.open) unfollow();"},
+		{"/app.js", "stream?.source.close();"},
+		// A log that is over is not asked for again.
+		{"/app.js", "for (const [event, news] of [['end',"},
+		{"/app.js", "['broken',"},
+		{"/app.js", "const kept = 2000;"},
+		{"/app.js", "while (log.childElementCount > kept) log.firstElementChild.remove();"},
+		{"/app.js", "const following = atBottom();"},
+		{"/style.css", "#logs:has(#filter-steps:checked) li:not([data-level])"},
+		{"/style.css", "#logs:has(#filter-problems:checked) li:not([data-level=error], [data-level=warning])"},
+		{"/style.css", `content: "error: ";`},
+		{"/style.css", `content: "warning: ";`},
+	}
+	for _, tt := range tests {
+		if !strings.Contains(get(t, "localhost", tt.path).Body.String(), tt.holds) {
+			t.Errorf("%s does not hold %q", tt.path, tt.holds)
+		}
+	}
+}

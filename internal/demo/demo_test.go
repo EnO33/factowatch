@@ -65,7 +65,7 @@ func TestFollow(t *testing.T) {
 		lines int
 		want  error
 	}{
-		{"demo-working", 7, context.Canceled},
+		{"demo-working", 8, context.Canceled},
 		{"demo-down", 0, nil},
 	}
 	for _, tt := range tests {

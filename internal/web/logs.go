@@ -71,11 +71,13 @@ func logStream(shutdown context.Context, open Opener) http.HandlerFunc {
 			return // the reader is gone: there is nobody to tell
 		}
 		err = tail(ctx, func(line parser.Line) error {
+			text := escapes.ReplaceAllString(strings.TrimSuffix(line.Text, "\r"), "")
 			// JSON keeps the text on one line: it cannot forge an event.
 			data, err := json.Marshal(struct {
-				At   time.Time `json:"at,omitzero"`
-				Text string    `json:"text"`
-			}{line.At, escapes.ReplaceAllString(strings.TrimSuffix(line.Text, "\r"), "")})
+				At    time.Time `json:"at,omitzero"`
+				Text  string    `json:"text"`
+				Level string    `json:"level,omitempty"`
+			}{line.At, text, parser.Level(parser.Line{At: line.At, Text: text})})
 			if err != nil {
 				return fmt.Errorf("encode a line: %w", err)
 			}

@@ -173,5 +173,32 @@ dialog form { text-align: right; }
   border: 2px solid var(--state);
 }
 
+h3 { margin: var(--gap) 0 0; font-size: 1rem; }
+fieldset { display: flex; flex-wrap: wrap; gap: var(--gap); margin: var(--line) 0 0; padding: 0; border: 0; }
+
+/* A fixed height: a card that grows above does not move the end of the list. */
+#log {
+  height: 50vh;
+  overflow: auto;
+  margin: var(--line) 0;
+  padding: .5rem;
+  list-style: none;
+  font: var(--steps)/1.5 ui-monospace, monospace;
+  background: var(--card);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#log time { color: var(--muted); }
+#log [data-level=error], #log [data-level=warning] { padding-left: .5rem; border-left: .25rem solid var(--state); font-weight: 700; }
+#log [data-level=error] { --state: var(--red); }
+#log [data-level=warning] { --state: var(--amber); }
+/* Said in words too, never by colour alone. */
+#log [data-level=error]::before { content: "error: "; color: var(--state); }
+#log [data-level=warning]::before { content: "warning: "; color: var(--state); }
+
+#logs:has(#filter-steps:checked) li:not([data-level]),
+#logs:has(#filter-problems:checked) li:not([data-level=error], [data-level=warning]) { display: none; }
+
 /* Said by a screen reader, not shown. */
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

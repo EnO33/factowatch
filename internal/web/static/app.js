@@ -127,6 +127,82 @@ function chosen() {
   return new URLSearchParams(location.hash.slice(1)).get('factory');
 }
 
+// The log of the panel. At most this many lines stay in the page.
+const kept = 2000;
+const log = document.getElementById('log');
+const resume = document.getElementById('resume');
+let stream = null; // the factory followed and its event source
+
+// The list scrolls with the new lines only while the reader is at its end.
+function atBottom() {
+  return log.scrollHeight - log.scrollTop - log.clientHeight < 8;
+}
+
+function toBottom() {
+  log.scrollTop = log.scrollHeight;
+}
+
+function offerResume() {
+  resume.hidden = atBottom();
+}
+
+log.addEventListener('scroll', offerResume);
+// A filter changes what there is to scroll: back to the newest lines.
+document.querySelector('#logs fieldset').addEventListener('change', () => {
+  toBottom();
+  offerResume();
+});
+resume.addEventListener('click', () => {
+  toBottom();
+  log.focus(); // the button goes away
+});
+
+function append({ at, text, level }) {
+  const following = atBottom();
+  const line = element('li', '', '');
+  if (level) line.dataset.level = level;
+  if (at) line.append(element('time', '', new Date(at).toLocaleTimeString()), ' ');
+  line.append(text);
+  log.append(line);
+  while (log.childElementCount > kept) log.firstElementChild.remove();
+  if (following) toBottom();
+}
+
+function unfollow() {
+  stream?.source.close();
+  stream = null;
+  log.replaceChildren();
+  resume.hidden = true;
+}
+
+// Streams the log of the factory id, unless the panel already does.
+function follow(id) {
+  if (stream?.id === id) return;
+  unfollow();
+  const notice = document.getElementById('log-notice');
+  notice.textContent = 'Connecting';
+  const source = new EventSource(`api/factories/${encodeURIComponent(id)}/logs`);
+  stream = { id, source };
+  // Each connection starts with the last lines: those of an earlier one would double.
+  source.onopen = () => {
+    log.replaceChildren();
+    resume.hidden = true;
+    notice.textContent = '';
+  };
+  source.onmessage = (message) => append(JSON.parse(message.data));
+  for (const [event, news] of [['end', 'The log is over.'], ['broken', 'The log cannot be read further.']]) {
+    source.addEventListener(event, () => {
+      source.close();
+      notice.textContent = `${news} Open the panel again to follow it.`;
+    });
+  }
+  source.onerror = () => {
+    notice.textContent = 'Cannot read the log. Trying again.';
+    // The browser retries a lost connection, not a refusal: the next refresh does.
+    if (source.readyState === EventSource.CLOSED) stream = null;
+  };
+}
+
 // Opens, fills or closes the panel. A refresh never closes it: a factory that is
 // gone is said to be.
 function showPanel() {
@@ -144,11 +220,16 @@ function showPanel() {
   body.classList.toggle('outdated', problem !== '');
   document.getElementById('panel-notice').textContent = problem || (factory ? '' : `No factory named ${id} is listed.`);
   if (!panel.open) panel.showModal();
+  document.getElementById('logs').hidden = !factory;
+  if (factory) follow(id);
+  else if (stream?.id !== id) unfollow();
 }
 
 // Escape and the button close the dialog by themselves: the fragment follows,
 // and the focus goes back to the card, even one replaced in the meantime.
 panel.addEventListener('close', () => {
+  // The event comes late: the panel may have been opened again.
+  if (!panel.open) unfollow();
   const id = panel.dataset.factory;
   if (chosen() === id) history.replaceState(null, '', location.pathname + location.search);
   document.querySelector(`#factories [data-factory="${CSS.escape(id)}"] h2 a`)?.focus();

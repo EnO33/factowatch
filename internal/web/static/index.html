@@ -20,6 +20,18 @@
     <form method="dialog"><button>Close</button></form>
     <p id="panel-notice" role="status"></p>
     <div id="panel-body"></div>
+    <section id="logs" aria-labelledby="logs-title">
+      <h3 id="logs-title">Log</h3>
+      <fieldset>
+        <legend class="unseen">Lines shown</legend>
+        <label><input type="radio" name="filter" id="filter-all" checked> All</label>
+        <label><input type="radio" name="filter" id="filter-steps"> Steps</label>
+        <label><input type="radio" name="filter" id="filter-problems"> Problems</label>
+      </fieldset>
+      <p id="log-notice" role="status"></p>
+      <ol id="log" tabindex="0" aria-label="Log lines"></ol>
+      <button type="button" id="resume" hidden>Resume auto scroll</button>
+    </section>
   </dialog>
   <noscript><p>This page needs JavaScript.</p></noscript>
 </body>
