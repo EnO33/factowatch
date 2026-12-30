@@ -27,6 +27,7 @@ type fake struct {
 // once, then wrote last.
 func after(last ...line) []line {
 	return append([]line{
+		{6 * time.Hour, "starting (repo=EnO33/factowatch, wip=1)"},
 		{5 * time.Hour, "→ developer: implement the next roadmap item"},
 		{4 * time.Hour, "→ reviewer: review PR #6"},
 		{3 * time.Hour, "→ security: review PR #6"},

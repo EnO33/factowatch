@@ -89,6 +89,7 @@ article {
 .state { color: var(--state); font-weight: 800; text-transform: uppercase; }
 .duration { font-size: 1.75rem; font-weight: 700; }
 .retry, .error { color: var(--muted); }
+a { color: inherit; }
 
 .pipeline {
   display: flex;

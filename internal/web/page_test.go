@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -140,5 +141,21 @@ func TestSummaryIsAsLargeAsTheCardState(t *testing.T) {
 	// A second size further down would win over the shared one.
 	if found := regexp.MustCompile(`(#summary|\.state) \{[^}]*font(-size)?:`).FindAllString(style, -1); len(found) != 1 {
 		t.Errorf("sizes set for the summary or the state: %q", found)
+	}
+}
+
+// No script runs here, so this reads the source: the only link the script makes
+// starts with a constant that ends the host, whatever a log or the answer holds.
+func TestScriptLinksOnlyToGitHub(t *testing.T) {
+	script := get(t, "localhost", "/app.js").Body.String()
+	href := "link.href = `https://github.com/${repo}/issues/${part.slice(1)}`;"
+	if !strings.Contains(script, href) {
+		t.Errorf("app.js does not hold %q", href)
+	}
+	// Any other way to make or to follow a link.
+	other := regexp.MustCompile(`\.href\b|'href'|element\('a'|createElement\('a'\)|\blocation\b|window\.open`)
+	want := []string{"createElement('a')", ".href", "'href'", "'href'"} // the link, then the favicon
+	if found := other.FindAllString(script, -1); !slices.Equal(slices.Sorted(slices.Values(found)), slices.Sorted(slices.Values(want))) {
+		t.Errorf("app.js makes links with %q", found)
 	}
 }

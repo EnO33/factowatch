@@ -61,7 +61,9 @@ come first. Above the cards, the page counts the factories in each state. The ti
 browser tab and its icon tell when factories are stuck or failed. A card also shows the steps of
 the pipeline (developer, reviewer, security, gates, merge) that its log has named, with the current
 one highlighted ([rules](docs/SPEC.md#pipeline)). It refreshes every 5 s and follows the light or
-dark setting of the browser. The same list is available as JSON.
+dark setting of the browser. When the orchestrator log has said its repository, the `#N` of pull requests and issues on a card
+link to GitHub ([rules](docs/SPEC.md#links)).
+The same list is available as JSON.
 A container is listed if it has the label `factowatch.enable=true`, is named with `--watch`,
 or its recent logs hold a line of the orchestrator or of the generic protocol
 (see [docs/SPEC.md](docs/SPEC.md)).
@@ -115,4 +117,4 @@ as its main process or one it starts. A container that has exited shows as `down
 - [x] M10 Fresh errors
 - [x] M11 Pipeline view
 - [x] M12 At a glance
-- [ ] M13 Links
+- [x] M13 Links
