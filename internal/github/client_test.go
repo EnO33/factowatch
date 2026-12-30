@@ -1,0 +1,143 @@
+package github
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+)
+
+const secret = "github_pat_secret"
+
+var env = map[string]string{
+	"FACTOWATCH_GITHUB_TOKEN_OWNER":  secret,
+	"FACTOWATCH_GITHUB_TOKEN_MY_ORG": " other-token\n",
+	"FACTOWATCH_GITHUB_TOKEN_BROKEN": "two\nlines",
+}
+
+// fake returns a client of a GitHub that answers with h.
+func fake(t *testing.T, h http.HandlerFunc, repos ...string) *Client {
+	t.Helper()
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	c, err := New(repos, func(key string) string { return env[key] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.base = srv.URL
+	return c
+}
+
+func TestHaltIssues(t *testing.T) {
+	tests := []struct {
+		name, repo, path, token string
+	}{
+		{"listed", "owner/name", "/repos/owner/name/issues", secret},
+		{"other case, as listed", "Owner/NAME", "/repos/owner/name/issues", secret},
+		{"token of another owner", "my-org/tool", "/repos/my-org/tool/issues", "other-token"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := fake(t, func(w http.ResponseWriter, r *http.Request) {
+				got := []string{r.Method, r.URL.Path, r.URL.RawQuery, r.Header.Get("Authorization"),
+					r.Header.Get("Accept"), r.Header.Get("X-GitHub-Api-Version"), r.Header.Get("User-Agent")}
+				want := []string{"GET", tt.path, "labels=factory%3Ahalt&per_page=100&state=open", "Bearer " + tt.token,
+					"application/vnd.github+json", "2026-03-10", "factowatch"}
+				if !slices.Equal(got, want) {
+					t.Errorf("request %q, want %q", got, want)
+				}
+				w.Write([]byte(`[{"number":7},{"number":8,"pull_request":{}},{"number":3}]`))
+			}, "owner/name", "my-org/tool")
+			got, err := c.HaltIssues(context.Background(), tt.repo)
+			if err != nil || !slices.Equal(got, []int{7, 3}) {
+				t.Fatalf("got %v, %v, want [7 3]", got, err)
+			}
+		})
+	}
+}
+
+func TestNothingIsSent(t *testing.T) {
+	tests := []struct {
+		name, repo string
+		want       error
+	}{
+		{"not listed", "owner/other", ErrNotAllowed},
+		{"same name, other owner", "my-org/name", ErrNotAllowed},
+		{"longer name", "owner/name2", ErrNotAllowed},
+		{"path below a listed one", "owner/name/../other", ErrNotAllowed},
+		{"query after a listed one", "owner/name?x=1", ErrNotAllowed},
+		{"empty", "", ErrNotAllowed},
+		{"no token for the owner", "nobody/name", ErrNoToken},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := fake(t, func(_ http.ResponseWriter, r *http.Request) {
+				t.Errorf("request sent: %s %s", r.Method, r.URL)
+			}, "owner/name", "nobody/name")
+			if _, err := c.HaltIssues(context.Background(), tt.repo); !errors.Is(err, tt.want) {
+				t.Fatalf("error %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestInvalidAllowList(t *testing.T) {
+	for _, name := range []string{"", "name", "owner/", "owner/..", "owner/name/more", "https://github.com/o/n"} {
+		if _, err := New([]string{name}, func(string) string { return "" }); err == nil {
+			t.Errorf("%q accepted", name)
+		}
+	}
+}
+
+func TestFailures(t *testing.T) {
+	answer := func(status int, body string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+			w.Write([]byte(body))
+		}
+	}
+	tests := []struct {
+		name, repo string
+		handler    http.HandlerFunc
+		code       int // 0: not a refusal of GitHub
+	}{
+		{"refused", "owner/name", answer(401, `{"message":"`+secret+` is bad"}`), 401},
+		{"not found", "owner/name", answer(404, `{"message":"raw body"}`), 404},
+		{"redirect not followed", "owner/name", func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/elsewhere" {
+				t.Error("redirect followed")
+			}
+			http.Redirect(w, r, "/elsewhere", http.StatusMovedPermanently)
+		}, 301},
+		{"not JSON", "owner/name", answer(200, "raw body"), 0},
+		{"unusable token", "broken/name", answer(200, "[]"), 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := fake(t, tt.handler, "owner/name", "broken/name")
+			_, err := c.HaltIssues(context.Background(), tt.repo)
+			if err == nil {
+				t.Fatal("no error")
+			}
+			for _, leak := range []string{secret, "two", "raw body", "Bearer"} {
+				if strings.Contains(err.Error(), leak) {
+					t.Errorf("error holds %q: %v", leak, err)
+				}
+			}
+			var refused *StatusError
+			if errors.As(err, &refused) != (tt.code != 0) || tt.code != 0 && refused.Code != tt.code {
+				t.Errorf("error %v, want status %d", err, tt.code)
+			}
+		})
+	}
+}
+
+func TestTokenGoesToGitHub(t *testing.T) {
+	c, err := New(nil, func(string) string { return "" })
+	if err != nil || c.base != "https://api.github.com" || c.http.Timeout == 0 {
+		t.Fatalf("base %q, timeout %v, %v", c.base, c.http.Timeout, err)
+	}
+}
