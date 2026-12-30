@@ -78,12 +78,12 @@ func (w Watcher) inspect(ctx context.Context, c docker.Container) (Factory, bool
 		return Factory{}, false
 	}
 	if err != nil {
-		status.LastError = err.Error()
+		status.LastError, status.LastErrorAt = err.Error(), time.Time{}
 	}
 	switch {
 	case c.State != "running":
 		// The log does not tell when the container stopped: no step, no since.
-		status = parser.Status{State: Down, LastError: status.LastError}
+		status = parser.Status{State: Down, LastError: status.LastError, LastErrorAt: status.LastErrorAt}
 	case w.stuck(c, status):
 		status.State = Stuck
 	}

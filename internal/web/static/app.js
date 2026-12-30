@@ -27,7 +27,8 @@ function card(factory) {
   }
   if (factory.retryAt) add('p', 'retry', `retry at ${new Date(factory.retryAt).toLocaleTimeString()}`);
   if (factory.detail !== factory.lastError) add('p', 'detail', factory.detail);
-  add('p', 'error', factory.lastError && `last error: ${factory.lastError}`);
+  const age = factory.lastErrorAt ? ` (${minutes(factory.lastErrorAt)} ago)` : '';
+  add('p', 'error', factory.lastError && `last error${age}: ${factory.lastError}`);
   return node;
 }
 

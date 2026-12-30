@@ -123,7 +123,8 @@ func TestDownForgetsTheStep(t *testing.T) {
 	logs := append(logLines("2026-12-30T10:00:00Z [orchestrator] ✗ PR #3 sent back to changes-requested"), working...)
 	got := list(t, fake{containers: []docker.Container{{Name: "c", State: "exited"}}, logs: logs}, 0)
 	want := []Factory{{Name: "c", Container: "c", Status: parser.Status{
-		State: Down, LastError: "✗ PR #3 sent back to changes-requested"}}}
+		State: Down, LastError: "✗ PR #3 sent back to changes-requested",
+		LastErrorAt: time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
 	}
@@ -138,6 +139,18 @@ func TestUnreadableLogs(t *testing.T) {
 		State: parser.Unknown, LastError: "logs of x: no driver"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+}
+
+// An unreadable log replaces the error: its date must not stay with the new one.
+func TestUnreadableLogsHaveNoErrorDate(t *testing.T) {
+	got := list(t, fake{
+		containers: []docker.Container{{Name: "named", State: "running"}},
+		logs:       logLines("2026-12-30T10:00:00Z [orchestrator] ✗ PR #3 sent back to changes-requested"),
+		logsErr:    errors.New("logs of x: cut short"),
+	}, 0)
+	if len(got) != 1 || got[0].LastError != "logs of x: cut short" || !got[0].LastErrorAt.IsZero() {
+		t.Errorf("got %+v", got)
 	}
 }
 

@@ -50,6 +50,9 @@ func TestOrchestratorRows(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.message, func(t *testing.T) {
 			tt.want.Since = at(0)
+			if tt.want.LastError != "" {
+				tt.want.LastErrorAt = at(0)
+			}
 			got := Parse(plain("2026-12-30T10:00:00Z [orchestrator] " + tt.message))
 			if got != tt.want {
 				t.Errorf("got  %+v\nwant %+v", got, tt.want)
@@ -94,12 +97,12 @@ func TestOrchestratorFold(t *testing.T) {
 		{"a new step resets since", []string{work, "2026-12-30T10:05:00Z [orchestrator] → reviewer: review"},
 			Status{State: Working, Step: "reviewer", Detail: "review", Since: at(5)}},
 		{"a line without a step stays in the same one", []string{block, "2026-12-30T10:05:00Z [orchestrator] " + waited},
-			Status{State: Waiting, Step: "PR #7", Detail: "#7", Since: at(0), LastError: "✗ PR #7: blocked for the board"}},
+			Status{State: Waiting, Step: "PR #7", Detail: "#7", Since: at(0), LastError: "✗ PR #7: blocked for the board", LastErrorAt: at(0)}},
 		{"the same step after a line without one", []string{
 			block,
 			"2026-12-30T10:05:00Z [orchestrator] " + waited,
 			"2026-12-30T10:06:00Z [orchestrator] ✗ PR #7: blocked for the board",
-		}, Status{State: Waiting, Step: "PR #7", Detail: "✗ PR #7: blocked for the board", Since: at(0), LastError: "✗ PR #7: blocked for the board"}},
+		}, Status{State: Waiting, Step: "PR #7", Detail: "✗ PR #7: blocked for the board", Since: at(0), LastError: "✗ PR #7: blocked for the board", LastErrorAt: at(6)}},
 		{"idle keeps an earlier waiting", []string{
 			wait,
 			"2026-12-30T10:05:00Z [orchestrator] the factory is idle: roadmap complete",
@@ -109,18 +112,18 @@ func TestOrchestratorFold(t *testing.T) {
 			"2026-12-30T10:00:00Z [orchestrator] " + warn,
 			"2026-12-30T10:01:00Z [orchestrator] → developer: build",
 			"2026-12-30T10:05:00Z [orchestrator] nothing to do",
-		}, Status{State: Idle, Since: at(5), LastError: warn}},
+		}, Status{State: Idle, Since: at(5), LastError: warn, LastErrorAt: at(0)}},
 		{"work ends a waiting", []string{wait, "2026-12-30T10:05:00Z [orchestrator] → developer: build"},
 			Status{State: Working, Step: "developer", Detail: "build", Since: at(5)}},
 		{"the last error is remembered", []string{
 			"2026-12-30T10:00:00Z [orchestrator] " + warn,
 			"2026-12-30T10:05:00Z [orchestrator] → developer: build",
-		}, Status{State: Working, Step: "developer", Detail: "build", Since: at(5), LastError: warn}},
+		}, Status{State: Working, Step: "developer", Detail: "build", Since: at(5), LastError: warn, LastErrorAt: at(0)}},
 		{"a pause too long to represent has no retry time", []string{"2026-12-30T10:00:00Z [orchestrator] " + huge},
-			Status{State: Failed, Step: "developer", Detail: huge, Since: at(0), LastError: huge}},
+			Status{State: Failed, Step: "developer", Detail: huge, Since: at(0), LastError: huge, LastErrorAt: at(0)}},
 		{"a retry time past year 9999 is dropped", []string{"9999-12-31T23:59:59Z [orchestrator] " + failed},
 			Status{State: Failed, Step: "developer", Detail: failed, LastError: failed,
-				Since: time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)}},
+				Since: time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC), LastErrorAt: time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)}},
 		{"a time JSON cannot encode is not read", []string{
 			work,
 			"2026-12-30T10:05:00+24:00 [orchestrator] nothing to do",

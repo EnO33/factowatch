@@ -48,6 +48,29 @@ Any other line changes nothing. As for the orchestrator, repeating a state and s
 `since`, and an object without a step stays in the current one. The `detail` of a `failed` state is
 the last error. Both parsers fold the same log in order.
 
+## Errors and warnings
+A card shows the latest failure or warning (`lastError`) and its age, counted from the line that
+said it (`lastErrorAt`).
+
+Its target is the pull request the line names (`PR #N`). A line that names none is about what the
+factory was working on: for the orchestrator, the pull request of the last mission or else the
+roadmap; for the generic protocol, the pull request named in `step` or `detail`, or else the step.
+Only the lines read count: when the mission is older than them, the orchestrator error is about
+the roadmap.
+
+A generic line that names no pull request and repeats the step of the last `working` or `checking`
+line stays on the target of that work.
+An `idle` right after `working` or `checking` ends that run: it is about the target of the run,
+whatever its own `step` or `detail` says.
+
+It disappears when a later line shows progress on the same target:
+
+- `✓ <agent>` after a mission on that target, `gates on PR #N` or `✓ PR #N merged`;
+- any merged pull request, when the target is the roadmap;
+- in the generic protocol, `checking`, or `idle` right after `working` or `checking`.
+
+An agent or step that only starts, `nothing to do` and resting after a failure do not clear it.
+
 ## Stuck
 `working` or `checking` for longer than `--stuck-after` (default 45m, label
 `factowatch.stuck-after` overrides) becomes `stuck`. The orchestrator is silent while an agent
