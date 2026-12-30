@@ -85,7 +85,7 @@ func TestFactoriesFromDocker(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "http://localhost/api/factories", nil)
 	rec := httptest.NewRecorder()
-	handler(config{dockerSock: socket, watch: []string{"db"}, stuckAfter: time.Hour}).ServeHTTP(rec, req)
+	handler(context.Background(), config{dockerSock: socket, watch: []string{"db"}, stuckAfter: time.Hour}).ServeHTTP(rec, req)
 	const want = `[{"name":"db","container":"db","state":"unknown"},` +
 		`{"name":"one","container":"one","state":"idle","since":"2026-12-30T10:00:00Z"},` +
 		`{"name":"shell","container":"shell","state":"paused","step":"build","since":"2026-12-30T11:00:00Z"},` +
@@ -99,7 +99,7 @@ func TestFactoriesFromDocker(t *testing.T) {
 func TestFactoriesOfTheDemo(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "http://localhost/api/factories", nil)
 	rec := httptest.NewRecorder()
-	handler(config{demo: true, dockerSock: "/nonexistent", stuckAfter: time.Hour}).ServeHTTP(rec, req)
+	handler(context.Background(), config{demo: true, dockerSock: "/nonexistent", stuckAfter: time.Hour}).ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"state":"stuck"`) {
 		t.Errorf("got %d %s", rec.Code, rec.Body)
 	}
@@ -112,7 +112,7 @@ func TestServeUntilCancelled(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, ln, handler(config{})) }()
+	go func() { done <- serve(ctx, ln, handler(context.Background(), config{})) }()
 
 	res, err := http.Get("http://" + ln.Addr().String() + "/healthz")
 	if err != nil {
@@ -134,7 +134,7 @@ func TestServeReportsListenerFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	ln.Close()
-	if err := serve(context.Background(), ln, handler(config{})); !errors.Is(err, net.ErrClosed) {
+	if err := serve(context.Background(), ln, handler(context.Background(), config{})); !errors.Is(err, net.ErrClosed) {
 		t.Errorf("got %v, want %v", err, net.ErrClosed)
 	}
 }

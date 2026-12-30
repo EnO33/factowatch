@@ -76,6 +76,27 @@ func (Source) Containers(context.Context) ([]docker.Container, error) {
 	return containers, nil
 }
 
+// Follow gives the log of the container named by id. That of a running one then
+// stays open, as with Docker, until ctx is over.
+func (s Source) Follow(ctx context.Context, id string, emit func(parser.Line) error) error {
+	lines, err := s.Logs(ctx, id)
+	if err != nil {
+		return err
+	}
+	for _, line := range lines {
+		if err := emit(line); err != nil {
+			return err
+		}
+	}
+	for _, f := range fakes {
+		if f.name == id && f.state == "running" {
+			<-ctx.Done()
+			return ctx.Err()
+		}
+	}
+	return nil
+}
+
 // Logs returns the orchestrator log of the container named by id.
 func (s Source) Logs(_ context.Context, id string) ([]parser.Line, error) {
 	now := s.Now().UTC()

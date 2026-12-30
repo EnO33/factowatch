@@ -33,8 +33,9 @@ type fake struct {
 	logsErr    error
 }
 
-func (f fake) Containers(context.Context) ([]docker.Container, error) { return f.containers, f.listErr }
-func (f fake) Logs(context.Context, string) ([]parser.Line, error)    { return f.logs, f.logsErr }
+func (f fake) Containers(context.Context) ([]docker.Container, error)      { return f.containers, f.listErr }
+func (f fake) Logs(context.Context, string) ([]parser.Line, error)         { return f.logs, f.logsErr }
+func (fake) Follow(context.Context, string, func(parser.Line) error) error { return nil }
 
 func list(t *testing.T, src fake, after time.Duration) []Factory {
 	t.Helper()
@@ -213,8 +214,9 @@ type byID struct {
 	logs       map[string][]parser.Line
 }
 
-func (b byID) Containers(context.Context) ([]docker.Container, error)   { return b.containers, nil }
-func (b byID) Logs(_ context.Context, id string) ([]parser.Line, error) { return b.logs[id], nil }
+func (b byID) Containers(context.Context) ([]docker.Container, error)      { return b.containers, nil }
+func (b byID) Logs(_ context.Context, id string) ([]parser.Line, error)    { return b.logs[id], nil }
+func (byID) Follow(context.Context, string, func(parser.Line) error) error { return nil }
 
 // The last error of a stopped factory still names pull requests to link to.
 func TestDownKeepsTheRepository(t *testing.T) {
@@ -224,3 +226,59 @@ func TestDownKeepsTheRepository(t *testing.T) {
 		t.Errorf("got %+v, want the repository o/r", got)
 	}
 }
+
+// followed records the containers whose log is followed or read.
+type followed struct {
+	Source
+	read, followed []string
+}
+
+func (f *followed) Logs(ctx context.Context, id string) ([]parser.Line, error) {
+	f.read = append(f.read, id)
+	return f.Source.Logs(ctx, id)
+}
+
+func (f *followed) Follow(_ context.Context, id string, emit func(parser.Line) error) error {
+	f.followed = append(f.followed, id)
+	return emit(parser.Line{Text: id})
+}
+
+// Only a detected factory can be followed, by the name of its container.
+func TestTail(t *testing.T) {
+	tests := []struct {
+		name, ask string
+		read      []string
+		want      error
+	}{
+		{"a factory", "shop", []string{"1"}, nil},
+		{"not a factory", "db", []string{"2"}, ErrUnknown},
+		{"no such container", "nope", nil, ErrUnknown},
+		{"the id of Docker", "1", nil, ErrUnknown},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			source := &followed{Source: demoless{
+				{ID: "1", Name: "shop", Labels: map[string]string{"factowatch.enable": "true"}},
+				{ID: "2", Name: "db"},
+			}}
+			tail, err := Watcher{Source: source, Now: time.Now}.Tail(context.Background(), tt.ask)
+			if !errors.Is(err, tt.want) || !slices.Equal(source.read, tt.read) || source.followed != nil {
+				t.Fatalf("got %v, read %v, followed %v", err, source.read, source.followed)
+			}
+			if tt.want != nil {
+				return
+			}
+			var got string
+			if err := tail(context.Background(), func(l parser.Line) error { got = l.Text; return nil }); err != nil || got != "1" {
+				t.Errorf("got %q, %v", got, err)
+			}
+		})
+	}
+}
+
+// demoless is containers without any log.
+type demoless []docker.Container
+
+func (d demoless) Containers(context.Context) ([]docker.Container, error)      { return d, nil }
+func (demoless) Logs(context.Context, string) ([]parser.Line, error)           { return nil, nil }
+func (demoless) Follow(context.Context, string, func(parser.Line) error) error { return nil }

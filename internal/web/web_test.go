@@ -58,7 +58,7 @@ func TestHandler(t *testing.T) {
 			req := httptest.NewRequest(tt.method, tt.path, nil)
 			req.Host = tt.host
 			rec := httptest.NewRecorder()
-			Handler(tt.list).ServeHTTP(rec, req)
+			Handler(context.Background(), tt.list, nil).ServeHTTP(rec, req)
 			if rec.Code != tt.status || rec.Body.String() != tt.body {
 				t.Errorf("got %d %q, want %d %q", rec.Code, rec.Body, tt.status, tt.body)
 			}
@@ -67,5 +67,26 @@ func TestHandler(t *testing.T) {
 				t.Errorf("content type %q", kind)
 			}
 		})
+	}
+}
+
+// Without a CORS header a page of another site, which can send a request with a
+// local Host, cannot read the answer.
+func TestNoCORSHeader(t *testing.T) {
+	list := func(context.Context) ([]factory.Factory, error) { return nil, nil }
+	handler := Handler(context.Background(), list, tailing(saying(nil, parser.Line{Text: "a"})))
+	for _, path := range []string{"/", "/app.js", "/healthz", "/api/factories", "/api/factories/shop/logs", "/api/factories/db/logs"} {
+		for _, method := range []string{http.MethodGet, http.MethodOptions} {
+			req := httptest.NewRequest(method, path, nil)
+			req.Host = "localhost"
+			req.Header.Set("Origin", "https://evil.example")
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			for name := range rec.Header() {
+				if strings.HasPrefix(name, "Access-Control-") {
+					t.Errorf("%s %s answers with %s", method, path, name)
+				}
+			}
+		}
 	}
 }

@@ -24,8 +24,12 @@ var static embed.FS
 // Lister returns the factories as they are now.
 type Lister func(context.Context) ([]factory.Factory, error)
 
+// Opener returns the log of the factory named by id, or factory.ErrUnknown.
+type Opener func(ctx context.Context, id string) (factory.Tail, error)
+
 // Handler routes every request factowatch answers. All routes are read only.
-func Handler(list Lister) http.Handler {
+// The log streams end once shutdown is over.
+func Handler(shutdown context.Context, list Lister, open Opener) http.Handler {
 	// Sub only fails on an invalid path, and this one is a constant.
 	page, _ := fs.Sub(static, "static")
 	mux := http.NewServeMux()
@@ -50,6 +54,7 @@ func Handler(list Lister) http.Handler {
 		// A failed write means the client is gone: there is nobody to tell.
 		_, _ = body.WriteTo(w)
 	})
+	mux.HandleFunc("GET /api/factories/{id}/logs", logStream(shutdown, open))
 	return localOnly(hardened(mux))
 }
 

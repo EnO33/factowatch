@@ -3,6 +3,7 @@ package docker
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -99,7 +100,7 @@ func TestLogs(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			client := fakeDocker(t, func(w http.ResponseWriter, r *http.Request) {
-				if got := r.Method + " " + r.URL.String(); got != "GET /containers/a%2Fb%3F/logs?stderr=1&stdout=1&tail=500&timestamps=1" {
+				if got := r.Method + " " + r.URL.String(); got != "GET /containers/a%2Fb%3F/logs?tail=500&stderr=1&stdout=1&timestamps=1" {
 					t.Errorf("request %q", got)
 				}
 				reply(http.StatusOK, tt.contentType, tt.body)(w, r)
@@ -173,5 +174,79 @@ func TestNoDaemon(t *testing.T) {
 	_, err := New(filepath.Join(t.TempDir(), "none.sock")).Containers(context.Background())
 	if err == nil || !strings.HasPrefix(err.Error(), "list containers: ") {
 		t.Errorf("got %v", err)
+	}
+}
+
+func TestFollow(t *testing.T) {
+	const (
+		raw   = "application/vnd.docker.raw-stream"
+		muxed = "application/vnd.docker.multiplexed-stream"
+	)
+	tests := []struct {
+		name, contentType, body string
+		status                  int
+		want                    []string
+		fails                   string
+	}{
+		{"no log", muxed, "", 200, nil, ""},
+		{"tty", raw, "one\r\ntwo", 200, []string{"one", "two"}, ""},
+		{"a line split over frames", muxed, frame(1, "he") + frame(2, "llo\nbye\n"), 200, []string{"hello", "bye"}, ""},
+		{"truncated", muxed, frame(1, "a\n") + "\x01", 200, []string{"a"}, "follow aaa: unexpected EOF"},
+		{"daemon error", muxed, frame(3, "disk gone"), 200, nil, "follow aaa: daemon: disk gone"},
+		{"line too long", raw, strings.Repeat("x", maxLine+1), 200, nil, "follow aaa: bufio.Scanner: token too long"},
+		{"refused", "application/json", `{"message":"gone"}`, 404, nil, "follow aaa: 404 Not Found: gone"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := fakeDocker(t, func(w http.ResponseWriter, r *http.Request) {
+				want := "GET /containers/aaa/logs?follow=1&tail=200&stderr=1&stdout=1&timestamps=1"
+				if got := r.Method + " " + r.URL.String(); got != want {
+					t.Errorf("request %q", got)
+				}
+				reply(tt.status, tt.contentType, tt.body)(w, r)
+			})
+			var got []string
+			err := client.Follow(context.Background(), "aaa", func(l parser.Line) error {
+				got = append(got, l.Text)
+				return nil
+			})
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+			if failed := err != nil; failed != (tt.fails != "") || failed && err.Error() != tt.fails {
+				t.Errorf("got %v, want %q", err, tt.fails)
+			}
+		})
+	}
+}
+
+// A line is given as soon as it is written, and the stream lasts past the
+// timeout of the other calls until the caller gives up.
+func TestFollowIsLive(t *testing.T) {
+	closed := make(chan struct{})
+	client := fakeDocker(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "2026-12-30T10:00:00Z first\n")
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+		close(closed)
+	})
+	if client.stream.Timeout != 0 {
+		t.Errorf("a followed stream would end after %v", client.stream.Timeout)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var got parser.Line
+	err := client.Follow(ctx, "aaa", func(l parser.Line) error {
+		got = l
+		cancel()
+		return nil
+	})
+	if !errors.Is(err, context.Canceled) || got.Text != "first" || got.At.IsZero() {
+		t.Errorf("got %+v, %v", got, err)
+	}
+	select {
+	case <-closed:
+	case <-time.After(5 * time.Second):
+		t.Error("the stream of the daemon stayed open")
 	}
 }

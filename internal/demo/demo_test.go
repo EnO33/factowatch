@@ -2,6 +2,7 @@ package demo
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -52,5 +53,38 @@ func TestEveryState(t *testing.T) {
 				t.Errorf("%d factories, want %d", len(factories), len(states))
 			}
 		})
+	}
+}
+
+// A running factory is followed until the reader leaves; the log of a stopped
+// one ends, as with Docker.
+func TestFollow(t *testing.T) {
+	source := Source{Now: time.Now}
+	tests := []struct {
+		id    string
+		lines int
+		want  error
+	}{
+		{"demo-working", 7, context.Canceled},
+		{"demo-down", 0, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.id, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			got := 0
+			err := source.Follow(ctx, tt.id, func(parser.Line) error {
+				if got++; got == tt.lines {
+					cancel()
+				}
+				return nil
+			})
+			if got != tt.lines || !errors.Is(err, tt.want) {
+				t.Errorf("got %d lines and %v", got, err)
+			}
+		})
+	}
+	if err := source.Follow(context.Background(), "nope", nil); err == nil {
+		t.Error("an unknown container is followed")
 	}
 }
