@@ -117,8 +117,9 @@ echo '::factowatch:: {"state":"idle","detail":"build finished"}'
 
 `state` is `working`, `checking`, `idle`, `waiting` (needs you), `paused` or `failed`; `step`
 and `detail` are optional. A `step` that is a name, such as `build` or `reviewer`
-(lower case letters, digits, `-` and `_`), shows on the pipeline of the card, except on `paused`
-([rules](docs/SPEC.md#pipeline)). These lines must reach the log of the container, so run them
+(a lower case letter, then lower case letters, digits, `-` or `_`), shows on the pipeline of the
+card. For a name outside the known steps there are two exceptions: on `checking` it shows as
+`gates`, and on `paused` it does not show ([rules](docs/SPEC.md#pipeline)). These lines must reach the log of the container, so run them
 as its main process or one it starts. A container that has exited shows as `down`.
 
 ## Status
