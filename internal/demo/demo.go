@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/EnO33/factowatch/internal/docker"
+	"github.com/EnO33/factowatch/internal/parser"
 )
 
 // line is one log message, written age before the logs are read.
@@ -62,15 +63,16 @@ func (Source) Containers(context.Context) ([]docker.Container, error) {
 }
 
 // Logs returns the orchestrator log of the container named by id.
-func (s Source) Logs(_ context.Context, id string) ([]string, error) {
+func (s Source) Logs(_ context.Context, id string) ([]parser.Line, error) {
 	now := s.Now().UTC()
 	for _, f := range fakes {
 		if f.name != id {
 			continue
 		}
-		lines := make([]string, len(f.lines))
+		lines := make([]parser.Line, len(f.lines))
 		for i, l := range f.lines {
-			lines[i] = fmt.Sprintf("%s [orchestrator] %s", now.Add(-l.age).Format(time.RFC3339), l.message)
+			at := now.Add(-l.age)
+			lines[i] = parser.Line{At: at, Text: fmt.Sprintf("%s [orchestrator] %s", at.Format(time.RFC3339), l.message)}
 		}
 		return lines, nil
 	}

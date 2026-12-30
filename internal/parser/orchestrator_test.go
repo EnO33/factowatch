@@ -8,6 +8,15 @@ import (
 // at is the time of minute m in the hour the test lines are written in.
 func at(m int) time.Time { return time.Date(2026, 12, 30, 10, m, 0, 0, time.UTC) }
 
+// plain is a log without Docker timestamps, which orchestrator lines do not need.
+func plain(texts ...string) []Line {
+	lines := make([]Line, len(texts))
+	for i, text := range texts {
+		lines[i].Text = text
+	}
+	return lines
+}
+
 // One literal line for every row of the table in docs/SPEC.md.
 func TestOrchestratorRows(t *testing.T) {
 	const (
@@ -41,7 +50,7 @@ func TestOrchestratorRows(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.message, func(t *testing.T) {
 			tt.want.Since = at(0)
-			got := Orchestrator([]string{"2026-12-30T10:00:00Z [orchestrator] " + tt.message})
+			got := Parse(plain("2026-12-30T10:00:00Z [orchestrator] " + tt.message))
 			if got != tt.want {
 				t.Errorf("got  %+v\nwant %+v", got, tt.want)
 			}
@@ -123,7 +132,7 @@ func TestOrchestratorFold(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := Orchestrator(tt.lines); got != tt.want {
+			if got := Parse(plain(tt.lines...)); got != tt.want {
 				t.Errorf("got  %+v\nwant %+v", got, tt.want)
 			}
 		})

@@ -11,7 +11,7 @@ See [VISION.md](VISION.md) for the aim and [docs/SPEC.md](docs/SPEC.md) for the 
 - [x] M3 Discovery and state
 - [x] M4 Page
 - [x] M5 Demo mode
-- [ ] M6 Generic protocol
+- [x] M6 Generic protocol
 - [ ] M7 Packaging
 - [ ] M8 README
 - [ ] M9 Showcase
@@ -22,7 +22,8 @@ One page shows the factories of the local Docker daemon, a card each: state, ste
 duration and last error. Stuck, failed and waiting factories come first. It refreshes every 5 s
 and follows the light or dark setting of the browser. The same list is available as JSON.
 A container is listed if it has the label `factowatch.enable=true`, is named with `--watch`,
-or its recent logs hold an orchestrator line (see [docs/SPEC.md](docs/SPEC.md)).
+or its recent logs hold a line of the orchestrator or of the generic protocol
+(see [docs/SPEC.md](docs/SPEC.md)).
 `--demo` shows one fake factory in each state, without reading Docker.
 With the Go version named in `go.mod`, and access to the Docker socket (not needed for `--demo`):
 
@@ -40,3 +41,17 @@ go run ./cmd/factowatch --demo                      # fake factories, no Docker 
 
 The container labels `factowatch.name` and `factowatch.stuck-after` set the display name and
 the delay of one factory. Requests whose `Host` is not `localhost` or a loopback address are refused.
+
+### Report from any factory
+
+Print `::factowatch::` and a JSON object at the start of a line, on standard output or error:
+
+```sh
+echo '::factowatch:: {"state":"working","step":"build","detail":"PR #12"}'
+sleep 60 # your work goes here
+echo '::factowatch:: {"state":"idle","detail":"build finished"}'
+```
+
+`state` is `working`, `checking`, `idle`, `waiting` (needs you), `paused` or `failed`; `step`
+and `detail` are optional. These lines must reach the log of the container, so run them as its
+main process or one it starts. A container that has exited shows as `down`.

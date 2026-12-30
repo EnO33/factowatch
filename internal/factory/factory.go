@@ -20,7 +20,7 @@ const (
 // Source is what a Watcher reads. *docker.Client implements it.
 type Source interface {
 	Containers(ctx context.Context) ([]docker.Container, error)
-	Logs(ctx context.Context, id string) ([]string, error)
+	Logs(ctx context.Context, id string) ([]parser.Line, error)
 }
 
 // Factory is one factory and its situation.
@@ -70,7 +70,7 @@ func (w Watcher) List(ctx context.Context) ([]Factory, error) {
 // inspect reads one container and reports whether it is a factory.
 func (w Watcher) inspect(ctx context.Context, c docker.Container) (Factory, bool) {
 	lines, err := w.Source.Logs(ctx, c.ID)
-	status := parser.Orchestrator(lines)
+	status := parser.Parse(lines)
 	marked := c.Labels["factowatch.enable"] == "true" || slices.Contains(w.Watch, c.Name)
 	if !marked && status.State == parser.Unknown {
 		// This also skips a container whose logs cannot be read, for instance

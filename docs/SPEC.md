@@ -2,7 +2,7 @@
 
 ## Source
 Docker Engine API over the unix socket (`/var/run/docker.sock`, flag `--docker-sock`):
-`GET /containers/json?all=1` and `GET /containers/{id}/logs?stdout=1&stderr=1&tail=500`.
+`GET /containers/json?all=1` and `GET /containers/{id}/logs?stdout=1&stderr=1&tail=500&timestamps=1`.
 Without a TTY the log stream is multiplexed: an 8 byte header (stream type, 3 zero bytes,
 big endian uint32 length) precedes each frame. With a TTY it is raw. Handle both.
 On Docker Desktop for Windows the binary runs in a container with the socket mounted.
@@ -41,6 +41,12 @@ time of the line that entered the current state or step (repeats do not reset it
 Any factory can print, on its own line:
 `::factowatch:: {"state":"working","step":"reviewer","detail":"PR #12"}`
 `since` is the Docker timestamp of the line.
+
+The line starts with `::factowatch:: ` and holds one JSON object. `state` is required: `working`,
+`checking`, `idle`, `waiting`, `paused` or `failed`. `step` and `detail` are optional strings.
+Any other line changes nothing. As for the orchestrator, repeating a state and step does not reset
+`since`, and an object without a step stays in the current one. The `detail` of a `failed` state is
+the last error. Both parsers fold the same log in order.
 
 ## Stuck
 `working` or `checking` for longer than `--stuck-after` (default 45m, label

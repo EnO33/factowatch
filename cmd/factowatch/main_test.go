@@ -68,9 +68,12 @@ func TestFactoriesFromDocker(t *testing.T) {
 		case "/containers/json":
 			_, _ = io.WriteString(w, `[{"Id":"a","Names":["/one"],"State":"running"},
 				{"Id":"b","Names":["/two"],"State":"exited","Labels":{"factowatch.enable":"true"}},
-				{"Id":"c","Names":["/db"],"State":"running"}]`)
+				{"Id":"c","Names":["/db"],"State":"running"},
+				{"Id":"d","Names":["/shell"],"State":"running"}]`)
 		case "/containers/a/logs":
-			_, _ = io.WriteString(w, "2026-12-30T10:00:00Z [orchestrator] nothing to do\n")
+			_, _ = io.WriteString(w, "2026-12-30T10:00:00.5Z 2026-12-30T10:00:00Z [orchestrator] nothing to do\n")
+		case "/containers/d/logs":
+			_, _ = io.WriteString(w, `2026-12-30T11:00:00.000000000Z ::factowatch:: {"state":"paused","step":"build"}`+"\n")
 		default:
 			_, _ = io.WriteString(w, "ready\n")
 		}
@@ -85,6 +88,7 @@ func TestFactoriesFromDocker(t *testing.T) {
 	handler(config{dockerSock: socket, watch: []string{"db"}, stuckAfter: time.Hour}).ServeHTTP(rec, req)
 	const want = `[{"name":"db","container":"db","state":"unknown"},` +
 		`{"name":"one","container":"one","state":"idle","since":"2026-12-30T10:00:00Z"},` +
+		`{"name":"shell","container":"shell","state":"paused","step":"build","since":"2026-12-30T11:00:00Z"},` +
 		`{"name":"two","container":"two","state":"down"}]` + "\n"
 	if rec.Code != http.StatusOK || rec.Body.String() != want {
 		t.Errorf("got %d %s, want %s", rec.Code, rec.Body, want)

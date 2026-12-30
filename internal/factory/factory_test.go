@@ -14,18 +14,27 @@ import (
 
 var (
 	start   = time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
-	working = []string{"2026-12-30T10:00:00Z [orchestrator] → developer: build it"}
+	working = logLines("2026-12-30T10:00:00Z [orchestrator] → developer: build it")
 )
+
+// logLines is a log whose lines Docker dated at start.
+func logLines(texts ...string) []parser.Line {
+	lines := make([]parser.Line, len(texts))
+	for i, text := range texts {
+		lines[i] = parser.Line{At: start, Text: text}
+	}
+	return lines
+}
 
 type fake struct {
 	containers []docker.Container
-	logs       []string
+	logs       []parser.Line
 	listErr    error
 	logsErr    error
 }
 
 func (f fake) Containers(context.Context) ([]docker.Container, error) { return f.containers, f.listErr }
-func (f fake) Logs(context.Context, string) ([]string, error)         { return f.logs, f.logsErr }
+func (f fake) Logs(context.Context, string) ([]parser.Line, error)    { return f.logs, f.logsErr }
 
 func list(t *testing.T, src fake, after time.Duration) []Factory {
 	t.Helper()
@@ -44,14 +53,15 @@ func TestDetectionAndName(t *testing.T) {
 		name      string
 		container string
 		labels    map[string]string
-		logs      []string
+		logs      []parser.Line
 		want      string // display name, empty when not a factory
 	}{
-		{"plain container", "db", nil, []string{"ready"}, ""},
+		{"plain container", "db", nil, logLines("ready"), ""},
 		{"label", "db", map[string]string{"factowatch.enable": "true"}, nil, "db"},
 		{"label not true", "db", map[string]string{"factowatch.enable": "false"}, nil, ""},
 		{"watched", "named", nil, nil, "named"},
 		{"recognised log", "db", nil, working, "db"},
+		{"generic protocol", "db", nil, logLines(`::factowatch:: {"state":"idle"}`), "db"},
 		{"compose project", "db", map[string]string{project: "shop"}, working, "shop"},
 		{"name label", "db", map[string]string{project: "shop", "factowatch.name": "Shop"}, working, "Shop"},
 	}
@@ -73,13 +83,13 @@ func TestDetectionAndName(t *testing.T) {
 }
 
 func TestState(t *testing.T) {
-	checking := []string{"2026-12-30T10:00:00Z [orchestrator] gates on PR #3 (abc)"}
-	waiting := []string{"2026-12-30T10:00:00Z [orchestrator] the factory is waiting for the board: PR #3"}
+	checking := logLines("2026-12-30T10:00:00Z [orchestrator] gates on PR #3 (abc)")
+	waiting := logLines("2026-12-30T10:00:00Z [orchestrator] the factory is waiting for the board: PR #3")
 	tests := []struct {
 		name   string
 		docker string
 		label  string // factowatch.stuck-after
-		logs   []string
+		logs   []parser.Line
 		after  time.Duration
 		want   parser.State
 	}{
@@ -110,10 +120,7 @@ func TestState(t *testing.T) {
 }
 
 func TestDownForgetsTheStep(t *testing.T) {
-	logs := []string{
-		"2026-12-30T10:00:00Z [orchestrator] ✗ PR #3 sent back to changes-requested",
-		working[0],
-	}
+	logs := append(logLines("2026-12-30T10:00:00Z [orchestrator] ✗ PR #3 sent back to changes-requested"), working...)
 	got := list(t, fake{containers: []docker.Container{{Name: "c", State: "exited"}}, logs: logs}, 0)
 	want := []Factory{{Name: "c", Container: "c", Status: parser.Status{
 		State: Down, LastError: "✗ PR #3 sent back to changes-requested"}}}
@@ -163,14 +170,14 @@ func TestOrder(t *testing.T) {
 	for _, name := range []string{"e-working", "d-waiting", "c-idle", "b-failed", "a-idle", "f-stuck"} {
 		containers = append(containers, docker.Container{ID: name, Name: name, State: "running", Labels: enabled})
 	}
-	line := func(message string) []string { return []string{"2026-12-30T10:00:00Z [orchestrator] " + message} }
-	src := byID{containers, map[string][]string{
+	line := func(message string) []parser.Line { return logLines("2026-12-30T10:00:00Z [orchestrator] " + message) }
+	src := byID{containers, map[string][]parser.Line{
 		"e-working": line("→ developer: build"),
 		"d-waiting": line("the factory is waiting for the board: PR #3"),
 		"c-idle":    line("nothing to do"),
 		"b-failed":  line("✗ developer failed (exit 1). Pausing 60s. ..."),
 		"a-idle":    line("nothing to do"),
-		"f-stuck":   {"2026-12-30T08:00:00Z [orchestrator] → developer: build"},
+		"f-stuck":   logLines("2026-12-30T08:00:00Z [orchestrator] → developer: build"),
 	}}
 	w := Watcher{Source: src, StuckAfter: time.Hour, Now: func() time.Time { return start }}
 	got, err := w.List(context.Background())
@@ -190,8 +197,8 @@ func TestOrder(t *testing.T) {
 // byID is a Source in which each container has its own log.
 type byID struct {
 	containers []docker.Container
-	logs       map[string][]string
+	logs       map[string][]parser.Line
 }
 
-func (b byID) Containers(context.Context) ([]docker.Container, error) { return b.containers, nil }
-func (b byID) Logs(_ context.Context, id string) ([]string, error)    { return b.logs[id], nil }
+func (b byID) Containers(context.Context) ([]docker.Container, error)   { return b.containers, nil }
+func (b byID) Logs(_ context.Context, id string) ([]parser.Line, error) { return b.logs[id], nil }
