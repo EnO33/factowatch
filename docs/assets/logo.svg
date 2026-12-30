@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="factowatch">
+    <rect width="64" height="64" rx="14" fill="#1f6feb"/>
+    <path d="M10 50V26l14 9v-9l14 9V14h12v36z" fill="#fff"/>
+    <circle cx="44" cy="42" r="10" fill="#3fb950" stroke="#fff" stroke-width="3"/>
+</svg>
