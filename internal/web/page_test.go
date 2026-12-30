@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/xml"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/EnO33/factowatch/internal/factory"
+	"github.com/EnO33/factowatch/internal/parser"
 )
 
 func get(t *testing.T, host, path string) *httptest.ResponseRecorder {
@@ -79,5 +81,64 @@ func TestPageMarksTheCurrentStep(t *testing.T) {
 	}
 	if style := get(t, "localhost", "/style.css").Body.String(); !strings.Contains(style, "[aria-current]") {
 		t.Error("style.css does not highlight the current step")
+	}
+}
+
+// The tab shows one of these. They are files: the security policy refuses a
+// data: picture.
+func TestFavicons(t *testing.T) {
+	for _, name := range []string{"/ok.svg", "/alert.svg", "/unknown.svg"} {
+		rec := get(t, "localhost", name)
+		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/svg+xml" {
+			t.Errorf("%s: got %d %q", name, rec.Code, rec.Header().Get("Content-Type"))
+		}
+		if err := xml.Unmarshal(rec.Body.Bytes(), new(struct{})); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if page := get(t, "localhost", "/").Body.String(); !strings.Contains(page, `href="ok.svg"`) {
+		t.Error("the page does not start with an icon")
+	}
+}
+
+// No script runs here, so this reads the source: the states are counted in the
+// order of the spec, and the title and the icon follow the stuck and failed
+// factories.
+func TestPageSummarisesTheStates(t *testing.T) {
+	script := get(t, "localhost", "/app.js").Body.String()
+	order := []parser.State{factory.Stuck, parser.Failed, parser.Waiting, factory.Down,
+		parser.Paused, parser.Working, parser.Checking, parser.Idle, parser.Unknown}
+	quoted := make([]string, len(order))
+	for i, state := range order {
+		quoted[i] = "'" + string(state) + "'"
+	}
+	for _, part := range []string{
+		"const states = [" + strings.Join(quoted, ", ") + "];",
+		"const present = states.filter(count);",
+		"const alerts = present.filter((state) => state === 'stuck' || state === 'failed');",
+		"alerts.length ? 'alert.svg' : 'ok.svg'",
+		"summarise(factories);",
+		"tab('no answer', 'unknown.svg');",
+		"document.title",
+	} {
+		if !strings.Contains(script, part) {
+			t.Errorf("app.js does not hold %q", part)
+		}
+	}
+	if page := get(t, "localhost", "/").Body.String(); !strings.Contains(page, `id="summary"`) {
+		t.Error("the page has no summary")
+	}
+}
+
+// Read from two metres, on a phone too: what the summary counts is as large as
+// the state of a card, on every screen.
+func TestSummaryIsAsLargeAsTheCardState(t *testing.T) {
+	style := get(t, "localhost", "/style.css").Body.String()
+	if rule := "#summary, .state { font-size: 2rem; }"; !strings.Contains(style, rule) {
+		t.Errorf("style.css does not hold %q", rule)
+	}
+	// A second size further down would win over the shared one.
+	if found := regexp.MustCompile(`(#summary|\.state) \{[^}]*font(-size)?:`).FindAllString(style, -1); len(found) != 1 {
+		t.Errorf("sizes set for the summary or the state: %q", found)
 	}
 }
