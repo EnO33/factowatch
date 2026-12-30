@@ -72,8 +72,9 @@ The page is compact; the `Large` box gives larger sizes for a wall screen and th
 remembers it ([sizes](docs/SPEC.md#sizes)). It refreshes every 5 s and follows the light or
 dark setting of the browser. When the orchestrator log has said its repository, the `#N` of pull requests and issues on a card
 link to GitHub ([rules](docs/SPEC.md#links)).
-A click on a card, or Enter on its name, opens a panel with that card, at the side or over the whole
-screen of a phone. Escape or the Close button closes it, and the address (`#factory=<container>`)
+A click on a card, or Enter on its name, opens a panel with that card. In a window at least 60rem
+wide (960 px by default) the panel sits beside the cards, which reflow into the remaining width, and
+another card can be opened without closing it. Narrower, it covers the page. Escape or the Close button closes it, and the address (`#factory=<container>`)
 reopens it after a reload.
 The panel also follows the log of the factory: errors and warnings stand out, `All`, `Steps` and
 `Problems` filter the lines, scrolling up stops the auto scroll until resumed, and at most 2000
@@ -142,6 +143,7 @@ as its main process or one it starts. A container that has exited shows as `down
 - [x] M15a Log stream
 - [x] M15b Logs in the panel
 - [x] M15a Audit step
+- [x] M15b Panel layout
 - [ ] M16 Timeline
 - [ ] M17 Notifications and links
 - [ ] M18 Write protection
