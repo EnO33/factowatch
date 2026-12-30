@@ -357,6 +357,7 @@ const consequences = {
   restart: 'Stops the container, then starts it again.',
   stop: 'Stops the container. The factory does nothing until it is started again.',
   start: 'Starts the container: the factory may take work at once.',
+  retry: 'Posts your text on pull request #{pr} of {repo}, then asks for one more review.',
 };
 const underway = new Set(); // the factories with an action under way
 const outcomes = new Map(); // what became of the last action on each factory
@@ -366,6 +367,28 @@ const halting = ['halt', 'resume'];
 // Whether each factory is halted, as last read for the repository it then named.
 // Asked of GitHub, which counts the requests: not at every refresh.
 const halts = new Map();
+// The pull request each factory waits on, as last read: the same goes for it.
+const reviews = new Map();
+const retry = document.getElementById('retry');
+const retryState = document.getElementById('retry-state');
+const decision = document.getElementById('decision');
+// The decisions typed and not yet posted, by pull request.
+const drafts = new Map();
+
+function draft(key) {
+  return drafts.get(key) ?? stored(`draft ${key}`, 'sessionStorage') ?? '';
+}
+
+// Also kept by the browser for this tab: a reload does not lose it.
+function keep(key, value) {
+  drafts.set(key, value);
+  remember(`draft ${key}`, value, 'sessionStorage');
+}
+
+decision.addEventListener('input', () => {
+  decision.setCustomValidity('');
+  keep(decision.dataset.key, decision.value);
+});
 
 function haltKey(id, repo) {
   return `${id} ${repo}`;
@@ -383,7 +406,9 @@ function showActions(factory) {
   const held = buttons.includes(document.activeElement) ? document.activeElement : null;
   const offered = [...(factory.actions ?? [])];
   const halt = factory.halt ? halts.get(haltKey(id, factory.repo)) : undefined;
-  if (halt?.halted !== undefined) offered.push(halt.halted ? 'resume' : 'halt');
+  const halted = halt?.answer?.halted;
+  if (halted !== undefined) offered.push(halted ? 'resume' : 'halt');
+  if (showRetry(factory)) offered.push('retry');
   document.getElementById('halting').hidden = !factory.halt;
   document.getElementById('halt-state').textContent = haltNews(halt);
   for (const button of buttons) {
@@ -397,18 +422,69 @@ function showActions(factory) {
   if (held?.hidden) {
     const own = document.getElementById('halting');
     const group = factory.halt && own.contains(held) ? own : actions;
-    const next = [...group.querySelectorAll('button')].find((button) => !button.hidden);
+    let next = [...group.querySelectorAll('button')].find((button) => !button.hidden);
+    // Nor does that of a retry: it waits where its pull request is spoken of.
+    if (held.dataset.action === 'retry') next = retry.hidden ? null : retryState;
     (next ?? document.getElementById('halt-state')).focus({ preventScroll: true });
   }
   document.getElementById('action-notice').textContent = outcomes.get(id) ?? '';
   showAudit();
-  if (factory.halt) readHalt(id, factory.repo);
+  if (factory.halt) read(halts, haltKey(id, factory.repo), id, 'halt');
+  if (factory.retry) read(reviews, reviewKey(id, factory.repo, factory.retry), id, 'retry');
+}
+
+function reviewKey(id, repo, pr) {
+  return `${id} ${repo}#${pr}`;
+}
+
+// Shows the pull request the factory waits on, and says whether it can be
+// retried. A field that holds a text stays when the factory waits no more.
+function showRetry(factory) {
+  const id = factory.container;
+  const waiting = Boolean(factory.retry);
+  retry.hidden = !waiting && !(decision.dataset.factory === id && decision.value);
+  if (retry.hidden) return false;
+  if (!waiting) {
+    retryState.textContent = 'The factory no longer waits on this pull request. Your text is not sent.';
+    return false;
+  }
+  const { repo, retry: pr } = factory;
+  const key = `${repo}#${pr}`;
+  decision.dataset.factory = id;
+  // Written only for another pull request: a refresh leaves the field alone.
+  if (decision.dataset.key !== key) {
+    decision.dataset.key = key;
+    decision.value = draft(key);
+    decision.setCustomValidity('');
+  }
+  const known = reviews.get(reviewKey(id, repo, pr));
+  // The factory may have moved on while it was read: that is not this one.
+  const review = known?.answer?.repo === repo && known.answer.pr === pr ? known.answer : undefined;
+  const title = [`PR #${pr}`, review?.title].filter(Boolean).join(': ');
+  update(document.getElementById('retry-title'), [linked(element('span', '', title), repo)]);
+  let news = review ? '' : 'Reading';
+  if (review && !review.blocked) news = 'No blocked label: there is nothing to retry.';
+  if (known?.error) news = `Cannot read the pull request: ${known.error}`;
+  retryState.textContent = news;
+  const comments = document.getElementById('comments');
+  const newest = comments.lastElementChild;
+  update(comments, (review?.comments ?? []).map((comment) => {
+    const item = element('li', '', '');
+    const at = comment.at ? `, ${moment(comment.at)}` : '';
+    item.append(element('strong', '', comment.author), at, element('p', '', comment.body));
+    return item;
+  }));
+  // The newest comment is the one to answer: the list opens at its end.
+  if (comments.lastElementChild !== newest) comments.scrollTop = comments.scrollHeight;
+  const blocked = review?.blocked === true;
+  document.getElementById('answer').hidden = !blocked && !decision.value && document.activeElement !== decision;
+  return blocked;
 }
 
 function haltNews(halt) {
   if (halt?.error) return `Cannot read whether the factory is paused: ${halt.error}`;
-  if (halt?.halted === undefined) return 'Reading';
-  return halt.halted ? `Paused: a factory:halt issue is open. ${finishes}` : 'Not paused.';
+  if (halt?.answer === undefined) return 'Reading';
+  return halt.answer.halted ? `Paused: a factory:halt issue is open. ${finishes}` : 'Not paused.';
 }
 
 // The sentence of a refusal, with its status.
@@ -416,23 +492,23 @@ async function refusal(response) {
   return `${(await response.text()).trim()} (status ${response.status})`;
 }
 
-// Asks whether the factory is halted, unless that was read in the last 30 s.
-async function readHalt(id, repo) {
-  const key = haltKey(id, repo);
-  const known = halts.get(key);
+// Asks GitHub, through the route named, about the factory, unless that was read
+// in the last 30 s.
+async function read(cache, key, id, route) {
+  const known = cache.get(key);
   if (known?.asking || Date.now() - known?.at < 30000) return;
-  const read = { ...known, asking: true };
-  halts.set(key, read);
+  const entry = { ...known, asking: true };
+  cache.set(key, entry);
   try {
-    const response = await fetch(`api/factories/${encodeURIComponent(id)}/halt`, { signal: AbortSignal.timeout(30000) });
+    const response = await fetch(`api/factories/${encodeURIComponent(id)}/${route}`, { signal: AbortSignal.timeout(30000) });
     if (!response.ok) throw new Error(await refusal(response));
-    Object.assign(read, { halted: (await response.json()).halted, error: '' });
+    Object.assign(entry, { answer: await response.json(), error: '' });
   } catch (error) {
-    Object.assign(read, { halted: undefined, error: error.message });
+    Object.assign(entry, { answer: undefined, error: error.message });
   }
-  Object.assign(read, { asking: false, at: Date.now() });
+  Object.assign(entry, { asking: false, at: Date.now() });
   // An action run in the meantime knows better, and the panel may show another.
-  if (halts.get(key) !== read || !panel.open || panel.dataset.factory !== id) return;
+  if (cache.get(key) !== entry || !panel.open || panel.dataset.factory !== id) return;
   const factory = factories.find((one) => one.container === id);
   if (factory) showActions(factory);
 }
@@ -452,10 +528,15 @@ actions.addEventListener('click', (event) => {
   const id = panel.dataset.factory;
   const factory = factories.find((one) => one.container === id);
   if (!factory) return;
-  // The repository named in the question is the one sent with the answer.
+  // What the question names is what is sent with the answer.
   asked = { id, action: button.dataset.action, verb: button.textContent, repo: factory.repo };
+  if (asked.action === 'retry') {
+    decision.setCustomValidity(decision.value.trim() ? '' : 'Type your decision first.');
+    if (!decision.reportValidity()) return;
+    Object.assign(asked, { pr: factory.retry, text: decision.value });
+  }
   document.getElementById('ask-title').textContent = `${asked.verb} ${factory.name}?`;
-  document.getElementById('ask-text').textContent = consequences[asked.action].replace('{repo}', asked.repo);
+  document.getElementById('ask-text').textContent = consequences[asked.action].replace('{repo}', asked.repo).replace('{pr}', asked.pr);
   go.textContent = asked.verb;
   go.classList.toggle('danger', dangerous.includes(asked.action));
   warn();
@@ -467,7 +548,7 @@ ask.addEventListener('close', () => {
   if (ask.returnValue === 'go') run(asked);
 });
 
-async function run({ id, action, verb, repo }) {
+async function run({ id, action, verb, repo, pr, text }) {
   if (underway.has(id)) return;
   underway.add(id);
   outcomes.set(id, `${verb}: under way`);
@@ -476,7 +557,7 @@ async function run({ id, action, verb, repo }) {
     const response = await fetch(`api/factories/${encodeURIComponent(id)}/actions/${action}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-FactoWatch-Token': token },
-      body: JSON.stringify({ repo }),
+      body: JSON.stringify({ repo, pr, text }), // pr and text are of a retry only
       signal: AbortSignal.timeout(150000), // an action has 2 minutes
     });
     if (!response.ok) {
@@ -485,7 +566,13 @@ async function run({ id, action, verb, repo }) {
       throw new Error(`${await refusal(response)}${hint}`);
     }
     outcomes.set(id, `${verb}: done`);
-    if (halting.includes(action)) halts.set(haltKey(id, repo), { halted: action === 'halt', at: Date.now() });
+    if (halting.includes(action)) halts.set(haltKey(id, repo), { answer: { halted: action === 'halt' }, at: Date.now() });
+    // Posted: the field is emptied, unless something else was typed since.
+    const key = `${repo}#${pr}`;
+    if (action === 'retry' && draft(key) === text) {
+      keep(key, '');
+      if (decision.dataset.key === key) decision.value = '';
+    }
     // A new run has a new log to follow.
     if (stream?.id === id && (action === 'start' || action === 'restart')) unfollow();
   } catch (error) {
@@ -493,6 +580,8 @@ async function run({ id, action, verb, repo }) {
     // It may have done part of its work: the state is read again.
     if (halting.includes(action)) halts.set(haltKey(id, repo), { ...halts.get(haltKey(id, repo)), asking: false, at: 0 });
   }
+  // Done or not, the pull request may have changed: it is read again.
+  if (action === 'retry') reviews.delete(reviewKey(id, repo, pr));
   underway.delete(id);
   soon();
 }
@@ -570,18 +659,22 @@ wide.addEventListener('change', () => {
 
 // The choices the browser remembers. One that refuses storage starts without
 // them, and the page works all the same.
-function remembered(key) {
+function stored(key, store = 'localStorage') {
   try {
-    return localStorage.getItem(key) === 'true';
+    return window[store].getItem(key);
   } catch (error) {
     console.warn(`${key} not read`, error);
-    return false;
+    return null;
   }
 }
 
-function remember(key, value) {
+function remembered(key) {
+  return stored(key) === 'true';
+}
+
+function remember(key, value, store = 'localStorage') {
   try {
-    localStorage.setItem(key, value);
+    window[store].setItem(key, value);
   } catch (error) {
     console.warn(`${key} not saved`, error);
   }

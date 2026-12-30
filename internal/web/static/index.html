@@ -38,6 +38,18 @@
         <button type="button" data-action="stop" hidden>Stop</button>
         <button type="button" data-action="start" hidden>Start</button>
       </p>
+      <section id="retry" aria-labelledby="retry-title" hidden>
+        <h3 id="retry-title"></h3>
+        <p id="retry-state" role="status" tabindex="-1"></p>
+        <ol id="comments" tabindex="0" aria-label="Last comments, oldest first"></ol>
+        <p id="answer">
+          <label for="decision">Your decision</label>
+          <textarea id="decision" rows="4" autocomplete="off"></textarea>
+        </p>
+        <p class="buttons">
+          <button type="button" data-action="retry" hidden>Retry</button>
+        </p>
+      </section>
       <p id="action-notice" role="status"></p>
       <h3>Recent actions</h3>
       <p id="audit-notice" role="status"></p>

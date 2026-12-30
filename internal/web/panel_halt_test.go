@@ -35,7 +35,7 @@ func TestScriptPausesAndResumesTheFactory(t *testing.T) {
 		t.Fatalf("got %d", rec.Code)
 	}
 	holds(t, "app.js", rec.Body.String(),
-		"factory.halt", "/halt`", "halted ? 'resume' : 'halt'",
+		"factory.halt", "id, 'halt')", "halted ? 'resume' : 'halt'",
 		"halt: `Opens a factory:halt issue in {repo}.", "resume: `Closes the open factory:halt issues of {repo}:",
 		"finishes its current step, then stops taking work")
 }
@@ -45,7 +45,7 @@ func TestScriptNamesTheRepository(t *testing.T) {
 	holds(t, "app.js", get(t, "localhost", "/app.js").Body.String(),
 		"repo: factory.repo",
 		"getElementById('ask-text').textContent = consequences[asked.action].replace('{repo}', asked.repo)",
-		"body: JSON.stringify({ repo })")
+		"body: JSON.stringify({ repo, pr, text })")
 }
 
 // The halt state is read at most every 30 s, a read overtaken by an action is
@@ -54,7 +54,7 @@ func TestScriptGuardsTheHaltState(t *testing.T) {
 	rec := get(t, "localhost", "/app.js")
 	holds(t, "app.js", rec.Body.String(),
 		"Date.now() - known?.at < 30000",
-		"halts.get(key) !== read",
+		"cache.get(key) !== entry",
 		"(next ?? document.getElementById('halt-state')).focus(")
 	holds(t, "the page", get(t, "localhost", "/").Body.String(), `id="halt-state" role="status" tabindex="-1"`)
 }

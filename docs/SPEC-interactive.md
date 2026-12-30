@@ -126,6 +126,9 @@ No CORS header is ever sent. `Content-Security-Policy: default-src 'self'` and
 - Never move it to changes requested: orchestrators count review rounds and would block it again
   at once. One retry means one more review.
 - FactoWatch never writes, completes or suggests the text.
+- A refresh leaves the typed text alone. It is kept for each pull request until it is posted, also
+  across a reload of the tab when the browser allows storage. The pull request is read again at
+  most every 30 s, and after each retry.
 
 ### Audit
 Each action logs one line: time, action, factory, target, result. Never a token or a comment body.

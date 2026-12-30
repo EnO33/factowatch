@@ -168,6 +168,11 @@ button[aria-disabled=true] { opacity: .5; }
 
 #audit { max-height: 20vh; overflow: auto; margin: var(--line) 0 0; padding: 0; list-style: none; font-size: var(--body); overflow-wrap: anywhere; }
 
+#comments { max-height: 30vh; overflow: auto; margin: var(--line) 0 0; padding: 0; list-style: none; font-size: var(--body); overflow-wrap: anywhere; }
+#comments li { margin-top: var(--gap); }
+#comments p { white-space: pre-wrap; }
+#decision { display: block; box-sizing: border-box; width: 100%; font: inherit; resize: vertical; }
+
 .pipeline {
   display: flex;
   flex-wrap: wrap;
