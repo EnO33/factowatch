@@ -173,7 +173,7 @@ as its main process or one it starts. A container that has exited shows as `down
 - [x] M18 Write protection
 - [x] M19a Container actions, server
 - [x] M19b Container actions in the panel
-- [ ] M20 GitHub client
+- [x] M20 GitHub client
 - [ ] M21 Factory pause and resume
 - [ ] M22 Retry a blocked PR
 - [ ] M23 Deployment and docs
