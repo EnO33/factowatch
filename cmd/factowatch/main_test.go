@@ -18,6 +18,8 @@ import (
 
 func TestParseFlags(t *testing.T) {
 	defaults := config{listen: "127.0.0.1:8080", dockerSock: "/var/run/docker.sock", stuckAfter: 45 * time.Minute}
+	demo := defaults
+	demo.demo = true
 	tests := []struct {
 		name string
 		args []string
@@ -27,7 +29,8 @@ func TestParseFlags(t *testing.T) {
 		{"defaults", nil, defaults, nil},
 		{"all flags", []string{"--listen", "127.0.0.1:9000", "--docker-sock", "/tmp/d.sock",
 			"--stuck-after", "1h", "--watch", "a", "--watch", "b"},
-			config{"127.0.0.1:9000", "/tmp/d.sock", []string{"a", "b"}, time.Hour}, nil},
+			config{"127.0.0.1:9000", "/tmp/d.sock", []string{"a", "b"}, time.Hour, false}, nil},
+		{"demo", []string{"--demo"}, demo, nil},
 		{"help", []string{"-h"}, config{}, flag.ErrHelp},
 		{"unknown flag", []string{"--nope"}, config{}, errUsage},
 		{"stray argument", []string{"serve"}, config{}, errUsage},
@@ -85,6 +88,16 @@ func TestFactoriesFromDocker(t *testing.T) {
 		`{"name":"two","container":"two","state":"down"}]` + "\n"
 	if rec.Code != http.StatusOK || rec.Body.String() != want {
 		t.Errorf("got %d %s, want %s", rec.Code, rec.Body, want)
+	}
+}
+
+// With --demo the socket is never opened: this one does not exist.
+func TestFactoriesOfTheDemo(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "http://localhost/api/factories", nil)
+	rec := httptest.NewRecorder()
+	handler(config{demo: true, dockerSock: "/nonexistent", stuckAfter: time.Hour}).ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"state":"stuck"`) {
+		t.Errorf("got %d %s", rec.Code, rec.Body)
 	}
 }
 
