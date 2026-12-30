@@ -141,15 +141,21 @@ func handler(ctx context.Context, cfg config) (http.Handler, error) {
 	return web.Handler(ctx, act, watcher.List, watcher.Tail, watcher.Timeline), nil
 }
 
-// serve answers on ln until ctx is cancelled, then lets running requests finish.
-func serve(ctx context.Context, ln net.Listener, h http.Handler) error {
-	srv := &http.Server{
+// newServer bounds how long a client may take, so that none holds a connection
+// for ever.
+func newServer(h http.Handler) *http.Server {
+	return &http.Server{
 		Handler:           h,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       time.Minute,
 	}
+}
+
+// serve answers on ln until ctx is cancelled, then lets running requests finish.
+func serve(ctx context.Context, ln net.Listener, h http.Handler) error {
+	srv := newServer(h)
 	failed := make(chan error, 1)
 	go func() { failed <- srv.Serve(ln) }()
 

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EnO33/factowatch/internal/docker"
 	"github.com/EnO33/factowatch/internal/factory"
 	"github.com/EnO33/factowatch/internal/parser"
 )
@@ -18,7 +19,10 @@ func TestHandler(t *testing.T) {
 		return []factory.Factory{{Name: "shop", Container: "c",
 			Status: parser.Status{State: parser.Idle}}}, nil
 	}
-	broken := func(context.Context) ([]factory.Factory, error) { return nil, errors.New("no daemon") }
+	broken := func(context.Context) ([]factory.Factory, error) { return nil, errors.New("dial /secret.sock") }
+	refusing := func(context.Context) ([]factory.Factory, error) {
+		return nil, &docker.StatusError{Code: 500, Message: "secret body"}
+	}
 	unencodable := func(context.Context) ([]factory.Factory, error) {
 		return []factory.Factory{{Status: parser.Status{Since: time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)}}}, nil
 	}
@@ -40,7 +44,8 @@ func TestHandler(t *testing.T) {
 		{"unknown path", get, local, "/nope", one, http.StatusNotFound, "404 page not found\n"},
 		{"factories", get, local, "/api/factories", one, http.StatusOK, body},
 		{"factories are read only", http.MethodPost, local, "/api/factories", one, http.StatusMethodNotAllowed, refused},
-		{"no daemon", get, local, "/api/factories", broken, http.StatusBadGateway, "no daemon\n"},
+		{"no daemon", get, local, "/api/factories", broken, http.StatusBadGateway, "cannot list the factories\n"},
+		{"daemon refuses", get, local, "/api/factories", refusing, http.StatusBadGateway, "cannot list the factories: status 500\n"},
 		{"unencodable answer", get, local, "/api/factories", unencodable, http.StatusInternalServerError,
 			"encode factories: json: error calling MarshalJSON for type *time.Time: " +
 				"year outside of range [0,9999]\n"},

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -153,5 +154,32 @@ func TestWriteBodyIsLimited(t *testing.T) {
 	guarded(httptest.NewRecorder(), req)
 	if read == nil {
 		t.Error("a body over the limit is read whole")
+	}
+}
+
+// The middleware is on every write route, whatever the action.
+func TestEveryActionIsGuarded(t *testing.T) {
+	handler, _ := actingAs(t, func(context.Context, string, factory.Action, factory.Confirmed) (string, error) {
+		t.Error("an action ran without the token")
+		return "", nil
+	})
+	for _, action := range slices.Concat(actions, forgeActions) {
+		rec := call(handler, http.MethodPost, "/api/factories/alpha/actions/"+string(action), map[string]string{
+			"Content-Type": "application/json", "Origin": "http://localhost:8090",
+		})
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("%s: got %d, want 403", action, rec.Code)
+		}
+	}
+}
+
+// The policy is on the page itself, and it allows no frame.
+func TestPageSecurityPolicy(t *testing.T) {
+	handler, _ := acting(t)
+	got := call(handler, http.MethodGet, "/", nil).Header().Get("Content-Security-Policy")
+	for _, rule := range []string{"default-src 'self'", "frame-ancestors 'none'"} {
+		if !strings.Contains(got, rule) {
+			t.Errorf("policy %q lacks %q", got, rule)
+		}
 	}
 }

@@ -199,3 +199,20 @@ func TestNoWriteOutsideTheList(t *testing.T) {
 		t.Error("a listed repository with a token is not ready")
 	}
 }
+
+// The allow list takes no character that needs escaping. The path is escaped all
+// the same, should that pattern ever loosen.
+func TestPathSegmentsAreEscaped(t *testing.T) {
+	var got string
+	c := fake(t, func(w http.ResponseWriter, r *http.Request) {
+		got = r.URL.EscapedPath()
+		w.Write([]byte(`[]`))
+	}, "owner/name")
+	c.repos = []string{"owner/a?b#c"} // past the check of New
+	if _, err := c.HaltIssues(context.Background(), "owner/a?b#c"); err != nil {
+		t.Fatal(err)
+	}
+	if want := "/repos/owner/a%3Fb%23c/issues"; got != want {
+		t.Errorf("asked %q, want %q", got, want)
+	}
+}

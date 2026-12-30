@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"time"
 
@@ -280,7 +281,9 @@ func (w Watcher) inspect(ctx context.Context, c docker.Container) (Factory, bool
 		return Factory{}, false
 	}
 	if err != nil {
-		status.LastError, status.LastErrorAt = err.Error(), time.Time{}
+		// The cause is only logged: it may say much about the host.
+		log.Printf("factowatch: logs of %q: %q", c.Name, err)
+		status.LastError, status.LastErrorAt = docker.Summary("cannot read the logs", err), time.Time{}
 	}
 	// The log does not tell when a container stopped or was paused: no step, no since.
 	halted := parser.Status{State: Down, Repo: status.Repo, LastError: status.LastError, LastErrorAt: status.LastErrorAt}

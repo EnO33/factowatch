@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/EnO33/factowatch/internal/docker"
 	"github.com/EnO33/factowatch/internal/factory"
 	"github.com/EnO33/factowatch/internal/parser"
 )
@@ -70,7 +71,8 @@ func Handler(shutdown context.Context, act *Actions, list Lister, open Opener, h
 	mux.HandleFunc("GET /api/factories", func(w http.ResponseWriter, r *http.Request) {
 		factories, err := list(r.Context())
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			log.Printf("factowatch: list the factories: %q", err)
+			http.Error(w, docker.Summary("cannot list the factories", err), http.StatusBadGateway)
 			return
 		}
 		writeJSON(w, "factories", factories)
@@ -125,8 +127,8 @@ func refuse(w http.ResponseWriter, id string, err error) {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
-	log.Printf("factowatch: logs of %q: %v", id, err)
-	http.Error(w, "cannot read the logs", http.StatusBadGateway)
+	log.Printf("factowatch: logs of %q: %q", id, err)
+	http.Error(w, docker.Summary("cannot read the logs", err), http.StatusBadGateway)
 }
 
 // writeJSON answers with value, what naming it in an error.

@@ -3,6 +3,7 @@ package factory
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -141,7 +142,7 @@ func TestUnreadableLogs(t *testing.T) {
 		logsErr:    errors.New("logs of x: no driver"),
 	}, 0)
 	want := []Factory{{Name: "named", Container: "named", Status: parser.Status{
-		State: parser.Unknown, LastError: "logs of x: no driver"}, Actions: []Action{Pause, Restart, Stop}}}
+		State: parser.Unknown, LastError: "cannot read the logs"}, Actions: []Action{Pause, Restart, Stop}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
 	}
@@ -152,9 +153,9 @@ func TestUnreadableLogsHaveNoErrorDate(t *testing.T) {
 	got := list(t, fake{
 		containers: []docker.Container{{Name: "named", State: "running"}},
 		logs:       logLines("2026-12-30T10:00:00Z [orchestrator] ✗ PR #3 sent back to changes-requested"),
-		logsErr:    errors.New("logs of x: cut short"),
+		logsErr:    fmt.Errorf("logs of x: %w", &docker.StatusError{Code: 501, Message: "secret body"}),
 	}, 0)
-	if len(got) != 1 || got[0].LastError != "logs of x: cut short" || !got[0].LastErrorAt.IsZero() {
+	if len(got) != 1 || got[0].LastError != "cannot read the logs: status 501" || !got[0].LastErrorAt.IsZero() {
 		t.Errorf("got %+v", got)
 	}
 }

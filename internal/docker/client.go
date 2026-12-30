@@ -282,6 +282,16 @@ type StatusError struct {
 
 func (e *StatusError) Error() string { return e.Message }
 
+// Summary is the sentence the page may be given about a failed read: what was not
+// done and the status, never what the daemon said.
+func Summary(what string, err error) string {
+	var refused *StatusError
+	if errors.As(err, &refused) {
+		return fmt.Sprintf("%s: status %d", what, refused.Code)
+	}
+	return what
+}
+
 // statusError adds the message of the daemon to the status, when there is one.
 func statusError(res *http.Response, body []byte) error {
 	refused := &StatusError{Code: res.StatusCode, Message: res.Status}
