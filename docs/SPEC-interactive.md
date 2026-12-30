@@ -85,7 +85,7 @@ No CORS header is ever sent. `Content-Security-Policy: default-src 'self'` and
   client exposes one typed function per action, never a generic request.
 - They apply by container state: `running` pause, restart, stop; `paused` unpause; `restarting`
   stop; `exited` and `created` start. Any other request is 409. Only the buttons valid for the
-  state are shown.
+  state are shown: `GET /api/factories` names them in `actions`.
 - A paused container shows as `paused`, with the detail `container paused`.
 - Success is 204. An action has 2 minutes and goes on if the page goes away. When factowatch
   stops, an action still under way has 4 seconds, then is cancelled, so that it is logged.
@@ -109,7 +109,9 @@ No CORS header is ever sent. `Content-Security-Policy: default-src 'self'` and
 
 ### Audit
 Each action logs one line: time, action, factory, target, result. Never a token or a comment body.
-The last 20 are shown in the panel.
+The last 20 are shown in the panel, newest first, from `GET /api/audit` (only with
+`--allow-actions`). They are kept in memory. A failed action shows there the short sentence of
+Errors; what Docker said is only in the log.
 
 ### Errors
 GitHub and Docker errors reach the page as a short sentence with the status code. No token, no

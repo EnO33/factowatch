@@ -27,9 +27,50 @@ type Actor func(ctx context.Context, id string, action factory.Action) (string, 
 
 var actions = []factory.Action{factory.Pause, factory.Unpause, factory.Restart, factory.Stop, factory.Start}
 
+// entry is one audit line as the page shows it.
+type entry struct {
+	At      time.Time      `json:"at"`
+	Action  factory.Action `json:"action"`
+	Factory string         `json:"factory,omitempty"`
+	Target  string         `json:"target"`
+	Result  string         `json:"result"`
+}
+
+// keptEntries is how many audit lines the page shows.
+const keptEntries = 20
+
+// trail holds the last audit lines, the newest first.
+type trail struct {
+	mu      sync.Mutex
+	entries []entry
+}
+
+// record logs one line for an action, dated by the logger, and keeps it for the
+// page. The page is told result; cause, when there is one, is logged instead. The
+// values are quoted: none can start a line of its own.
+func (t *trail) record(action factory.Action, name, target, result string, cause error) {
+	logged := result
+	if cause != nil {
+		logged = cause.Error()
+	}
+	log.Printf("factowatch: audit action=%q factory=%q target=%q result=%q", action, name, target, logged)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.entries = slices.Insert(t.entries, 0, entry{time.Now(), action, name, target, result})
+	t.entries = t.entries[:min(len(t.entries), keptEntries)]
+}
+
+// recent answers with the lines kept.
+func (t *trail) recent(w http.ResponseWriter, _ *http.Request) {
+	t.mu.Lock()
+	entries := append([]entry{}, t.entries...) // encodes as [] rather than null
+	t.mu.Unlock()
+	writeJSON(w, "audit", entries)
+}
+
 // containerAction runs one action at a time per factory and logs each. Those
 // under way are cancelled a moment after shutdown is over.
-func containerAction(shutdown context.Context, act Actor) http.HandlerFunc {
+func containerAction(shutdown context.Context, act Actor, audit *trail) http.HandlerFunc {
 	var running sync.Map // the ids with an action under way
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, action := r.PathValue("id"), factory.Action(r.PathValue("action"))
@@ -39,7 +80,7 @@ func containerAction(shutdown context.Context, act Actor) http.HandlerFunc {
 		}
 		if _, busy := running.LoadOrStore(id, true); busy {
 			const reason = "an action is already running on this factory"
-			audit(action, "", id, reason)
+			audit.record(action, "", id, reason, nil)
 			http.Error(w, reason, http.StatusConflict)
 			return
 		}
@@ -55,12 +96,12 @@ func containerAction(shutdown context.Context, act Actor) http.HandlerFunc {
 
 		name, err := act(ctx, id, action)
 		if err != nil {
-			audit(action, name, id, err.Error())
 			reason, status := explain(err)
+			audit.record(action, name, id, reason, err)
 			http.Error(w, reason, status)
 			return
 		}
-		audit(action, name, id, "done")
+		audit.record(action, name, id, "done", nil)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
@@ -78,10 +119,4 @@ func explain(err error) (string, int) {
 		return fmt.Sprintf("Docker refused the action: status %d", refused.Code), http.StatusBadGateway
 	}
 	return "cannot reach Docker", http.StatusBadGateway
-}
-
-// audit logs one line for an action, dated by the logger. The values are quoted:
-// none can start a line of its own.
-func audit(action factory.Action, name, target, result string) {
-	log.Printf("factowatch: audit action=%q factory=%q target=%q result=%q", action, name, target, result)
 }

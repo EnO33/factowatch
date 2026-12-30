@@ -21,6 +21,20 @@
     <form method="dialog"><button>Close</button></form>
     <p id="panel-notice" role="status"></p>
     <div id="panel-body"></div>
+    <section id="actions" aria-labelledby="actions-title" hidden>
+      <h3 id="actions-title">Container</h3>
+      <p class="buttons">
+        <button type="button" data-action="pause" hidden>Pause</button>
+        <button type="button" data-action="unpause" hidden>Unpause</button>
+        <button type="button" data-action="restart" hidden>Restart</button>
+        <button type="button" data-action="stop" hidden>Stop</button>
+        <button type="button" data-action="start" hidden>Start</button>
+      </p>
+      <p id="action-notice" role="status"></p>
+      <h3>Recent actions</h3>
+      <p id="audit-notice" role="status"></p>
+      <ol id="audit" tabindex="0" aria-label="Recent actions, newest first"></ol>
+    </section>
     <section id="timeline" aria-labelledby="timeline-title">
       <h3 id="timeline-title">Timeline, last 24 hours</h3>
       <p id="timeline-notice" role="status"></p>
@@ -41,6 +55,15 @@
       <ol id="log" tabindex="0" aria-label="Log lines"></ol>
       <button type="button" id="resume" hidden>Resume auto scroll</button>
     </section>
+  </dialog>
+  <dialog id="ask" aria-labelledby="ask-title" aria-describedby="ask-text ask-warning">
+    <h2 id="ask-title"></h2>
+    <p id="ask-text"></p>
+    <p id="ask-warning"></p>
+    <form method="dialog" class="buttons">
+      <button value="cancel" autofocus>Cancel</button>
+      <button value="go" id="ask-go"></button>
+    </form>
   </dialog>
   <noscript><p>This page needs JavaScript.</p></noscript>
 </body>

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -103,10 +104,10 @@ func TestFactoriesFromDocker(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "http://localhost/api/factories", nil)
 	rec := httptest.NewRecorder()
 	handler(context.Background(), config{dockerSock: socket, watch: []string{"db"}, stuckAfter: time.Hour}).ServeHTTP(rec, req)
-	const want = `[{"name":"db","container":"db","state":"unknown"},` +
-		`{"name":"one","container":"one","state":"idle","since":"2026-12-30T10:00:00Z"},` +
-		`{"name":"shell","container":"shell","state":"paused","step":"build","since":"2026-12-30T11:00:00Z"},` +
-		`{"name":"two","container":"two","state":"down"}]` + "\n"
+	const want = `[{"name":"db","container":"db","state":"unknown","actions":["pause","restart","stop"]},` +
+		`{"name":"one","container":"one","state":"idle","since":"2026-12-30T10:00:00Z","actions":["pause","restart","stop"]},` +
+		`{"name":"shell","container":"shell","state":"paused","step":"build","since":"2026-12-30T11:00:00Z","actions":["pause","restart","stop"]},` +
+		`{"name":"two","container":"two","state":"down","actions":["start"]}]` + "\n"
 	if rec.Code != http.StatusOK || rec.Body.String() != want {
 		t.Errorf("got %d %s, want %s", rec.Code, rec.Body, want)
 	}
@@ -220,5 +221,44 @@ func TestRunRejectsBadAddress(t *testing.T) {
 	err := run(context.Background(), []string{"--listen", "nonsense"}, io.Discard)
 	if err == nil || !strings.HasPrefix(err.Error(), "listen: ") {
 		t.Errorf("got %v", err)
+	}
+}
+
+// The demo runs each action as the page does: the buttons follow the state and
+// each action is in the audit lines.
+func TestDemoRunsEveryAction(t *testing.T) {
+	h := handler(context.Background(), config{demo: true, actions: true, stuckAfter: time.Hour})
+	ask := func(method, path, token string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, "http://localhost"+path, strings.NewReader("{}"))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", "http://localhost")
+		req.Header.Set("X-FactoWatch-Token", token)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	token := captures(t, ask(http.MethodGet, "/", "").Body.String(), `name="factowatch-token" content="([^"]+)"`)[0]
+	steps := []struct{ action, then string }{
+		{"pause", `"actions":["unpause"]`},
+		{"unpause", `"actions":["pause","restart","stop"]`},
+		{"restart", `"actions":["pause","restart","stop"]`},
+		{"stop", `"actions":["start"]`},
+		{"start", `"actions":["pause","restart","stop"]`},
+	}
+	for _, step := range steps {
+		if rec := ask(http.MethodPost, "/api/factories/demo-idle/actions/"+step.action, token); rec.Code != http.StatusNoContent {
+			t.Fatalf("%s: got %d %s", step.action, rec.Code, rec.Body)
+		}
+		var list []json.RawMessage
+		if err := json.Unmarshal(ask(http.MethodGet, "/api/factories", "").Body.Bytes(), &list); err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(list, func(f json.RawMessage) bool { return strings.Contains(string(f), `"demo-idle"`) })
+		if i < 0 || !strings.Contains(string(list[i]), step.then) {
+			t.Errorf("after %s: %s", step.action, list)
+		}
+		if audit := ask(http.MethodGet, "/api/audit", "").Body.String(); !strings.Contains(audit, `"action":"`+step.action+`"`) {
+			t.Errorf("no audit line for %s: %s", step.action, audit)
+		}
 	}
 }
