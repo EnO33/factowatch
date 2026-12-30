@@ -17,3 +17,14 @@ One item, one PR. Tick the box in the PR that completes it.
 - [x] **M11 Pipeline view.** Each card shows developer, reviewer, security, gates, merge with the current step highlighted. A step a factory never logs is not shown. Done when `--demo` shows it at every step, light and dark.
 - [x] **M12 At a glance.** Summary header with counts, larger cards filling the width, tab title and favicon reflecting stuck or failed factories. Done when readable from two metres on a desktop screen and on a phone.
 - [x] **M13 Links.** PR and issue numbers link to GitHub when the repository is known from the logs. Done when a log line cannot produce a link outside github.com.
+- [ ] **M14 Detail panel.** Panel, fragment URL, keyboard, phone layout, demo data. Done when every card opens and closes by mouse and keyboard.
+- [ ] **M15 Live logs.** SSE route, Docker follow, filters, highlight, pause on scroll. Done when closing the panel closes the fake Docker stream in a test.
+- [ ] **M16 Timeline.** Pure segment builder with table tests, route, bar, list, totals. Done when a log starting mid step invents no time.
+- [ ] **M17 Notifications and links.** Browser notifications and repository links. Done when a state change notifies once and a hostile repo value gives no link.
+- [ ] **M18 Write protection.** `--allow-actions`, token, Origin, Host, content type, security headers. No action yet, one test route behind the middleware. Done when each missing condition is a tested 403 and the route is 404 without the flag.
+- [ ] **M19 Container actions.** Five typed Docker calls, routes, buttons, confirmations, audit lines. Done when a fake Docker receives only these calls, and only for detected factories.
+- [ ] **M20 GitHub client.** Standard library only, repository allow list, token per owner, errors without secrets. Done when a repository outside the list sends no request, tested with `httptest`.
+- [ ] **M21 Factory pause and resume.** Halt issue, buttons, demo. Done when pause then resume leaves no open halt issue in the fake.
+- [ ] **M22 Retry a blocked PR.** Comments view, decision field, label swap. Done when the posted body equals the typed text and an empty text is refused.
+- [ ] **M23 Deployment and docs.** Compose stays read only by default and documents the opt in, `.env.example`, README section with token rights and risks, screenshot of `--demo`. Done when a stranger can enable actions from the README alone.
+- [ ] **M24 Hardening.** Read the whole diff of M14 to M23 against this spec, fix gaps, add fuzz tests for the log parser and the frame decoder. Done when each rule of the protection section names its test in the PR.

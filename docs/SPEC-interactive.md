@@ -1,0 +1,94 @@
+# Specification: exploring and acting
+
+Extends `docs/SPEC.md`. Where both speak, this file wins.
+
+## 1. Explore (always on, read only)
+
+### Factory identity
+`id` is the container name. Routes take this id and resolve it against the detected factories
+only. An unknown id is 404 and no Docker call is made.
+
+### Detail panel
+Click or Enter on a card opens a side panel (full screen on a phone), closed with Escape. The
+URL fragment (`#factory=<id>`) keeps it open across reloads. It holds the header of the card,
+the timeline and the logs.
+
+### Logs
+- `GET /api/factories/{id}/logs` streams with Server-Sent Events: the last 200 lines, then follow.
+- Source: the Docker logs endpoint with `follow=1&timestamps=1`. Both stream formats.
+- Lines of level error and warning (`✗`, `⚠`) are highlighted. Filters: all, steps, problems.
+- Auto scroll stops when the user scrolls up, with a button to resume.
+- The page keeps 2000 lines at most. Closing the panel closes the Docker stream (tested).
+- ANSI escape sequences are removed. Text is rendered with `textContent`.
+
+### Timeline
+- `GET /api/factories/{id}/timeline?since=<RFC3339>` (default: last 24 hours), from the logs
+  only (Docker `since` parameter). Nothing is stored.
+- A segment: kind (agent, gates, waiting, paused, failed, idle), label, target, start, end, outcome.
+- The panel shows a horizontal bar and the list under it, plus totals: time working, time
+  waiting for the human, PRs merged, PRs sent back.
+- A log that starts in the middle of a step yields no invented start time.
+
+### Browser notifications
+- A button asks for permission. Never asked on page load.
+- Notify when a factory enters `waiting`, `failed` or `stuck`. Once per entry, not on the first
+  load, not on each refresh. Clicking focuses the page and opens the factory.
+- The choice is kept in `localStorage`; reading and writing it may fail and must not break the page.
+
+### Links
+`PR #N` and `#N` link to `https://github.com/<repo>`. The repository comes from the label
+`factowatch.repo`, else from the `starting (repo=R` line. It must match
+`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`.
+
+## 2. Act (off by default)
+
+### Switches
+- `--allow-actions` or `FACTOWATCH_ALLOW_ACTIONS=1`. Without it the write routes are not
+  registered (404) and the page shows no action button.
+- `--repo owner/name` (repeatable, or `FACTOWATCH_REPOS`): the only repositories GitHub actions
+  may touch. A repository read from a log or a label is never enough: any container can print one.
+- One fine-grained token per owner: `FACTOWATCH_GITHUB_TOKEN_<OWNER>` (upper case, `-` becomes
+  `_`), with Issues and Pull requests read and write. Without a token, GitHub actions are hidden.
+
+### Request protection
+All of these, or 403, checked in one middleware used by every write route:
+- method POST and `Content-Type: application/json`;
+- `Host` is local, and `Origin` is present and equals the page origin;
+- header `X-FactoWatch-Token` equals a random value generated at start and put in the page.
+No CORS header is ever sent. `Content-Security-Policy: default-src 'self'` and
+`frame-ancestors 'none'` on the page. One action at a time per factory (409 otherwise).
+
+### Container actions
+`POST /api/factories/{id}/actions/{pause|unpause|restart|stop|start}`
+- They map to the Docker endpoints of the same name. No other Docker write exists. The Docker
+  client exposes one typed function per action, never a generic request.
+- Only the buttons valid for the container state are shown.
+- The confirmation says the consequence. Restart and stop while `working` or `checking` warn
+  that the agent is interrupted and may leave uncommitted files.
+
+### Factory pause and resume
+- Pause: create an issue labelled `factory:halt`, titled `Paused from FactoWatch`. The factory
+  finishes its current step, then stops taking work. The page says so.
+- Resume: close the open `factory:halt` issues of the repository.
+- Preferred over the container pause, and presented first.
+
+### Retry a blocked pull request
+- Available when a factory is `waiting` on a PR. The panel shows the title and the last comments
+  (plain text) and a required text field for the decision.
+- Posts exactly the text typed by the owner, then replaces the blocked label by the in-review
+  label: `status:blocked` to `status:in-review`, or `blocked` removed, depending on which the PR has.
+- Never move it to changes requested: orchestrators count review rounds and would block it again
+  at once. One retry means one more review.
+- FactoWatch never writes, completes or suggests the text.
+
+### Audit
+Each action logs one line: time, action, factory, target, result. Never a token or a comment body.
+The last 20 are shown in the panel.
+
+### Errors
+GitHub and Docker errors reach the page as a short sentence with the status code. No token, no
+header, no raw response body.
+
+## Demo mode
+`--demo` serves logs, timeline and fake actions that change the fake state. It never touches
+Docker or GitHub, and works with and without `--allow-actions`.
