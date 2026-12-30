@@ -247,7 +247,7 @@ func TestPanelShowsTheLog(t *testing.T) {
 		{"/", `id="filter-problems"`},
 		{"/app.js", "new EventSource(`api/factories/${encodeURIComponent(id)}/logs`)"},
 		// Closing the panel closes the stream, and so does another factory.
-		{"/app.js", "if (!panel.open) unfollow();"},
+		{"/app.js", "if (panel.open) return;"},
 		{"/app.js", "stream?.source.close();"},
 		// A log that is over is not asked for again.
 		{"/app.js", "for (const [event, news] of [['end',"},
@@ -281,6 +281,32 @@ func TestLogFollowsThroughAResize(t *testing.T) {
 	} {
 		if !strings.Contains(script, part) {
 			t.Errorf("app.js does not hold %q", part)
+		}
+	}
+}
+
+// No script runs here, so this reads the sources: on a desktop the open panel
+// is not modal and the page leaves it its width, so it hides no card and the
+// grid reflows. Narrower, it is modal and covers the page.
+func TestPanelHidesNoCard(t *testing.T) {
+	tests := []struct{ path, holds string }{
+		{"/app.js", "const wide = matchMedia('(min-width: 60rem)');"},
+		{"/app.js", "if (wide.matches) panel.show();"},
+		{"/app.js", "else panel.showModal();"},
+		// A window that crosses the width with the panel open changes its kind.
+		{"/app.js", "wide.addEventListener('change'"},
+		// Only a modal dialog closes on Escape by itself.
+		{"/app.js", "if (event.key === 'Escape' && !panel.matches(':modal')) panel.close();"},
+		// The close event of a panel already opened again changes nothing.
+		{"/app.js", "if (panel.open) return;"},
+		{"/style.css", "--panel: min(40rem, 45vw);"},
+		{"/style.css", "dialog:not(:modal) {"},
+		{"/style.css", "width: var(--panel);"},
+		{"/style.css", "body:has(dialog[open]:not(:modal)) { padding-right: calc(var(--panel) + var(--gap)); }"},
+	}
+	for _, tt := range tests {
+		if !strings.Contains(get(t, "localhost", tt.path).Body.String(), tt.holds) {
+			t.Errorf("%s does not hold %q", tt.path, tt.holds)
 		}
 	}
 }

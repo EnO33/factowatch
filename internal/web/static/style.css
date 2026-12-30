@@ -21,6 +21,7 @@
   --gap: .5rem;
   --pad: .5rem .75rem;
   --column: 18rem;
+  --panel: min(40rem, 45vw); /* beside the cards */
 }
 
 /* For a wall screen: large enough to be read from across a desk, larger still on
@@ -138,6 +139,18 @@ dialog {
   border: 0;
   border-left: 1px solid var(--muted);
 }
+
+/* Beside the cards: the page leaves it its width, and the grid reflows. */
+dialog:not(:modal) {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  z-index: 2; /* above the links of the cards, when scrolled sideways */
+  width: var(--panel);
+  overflow: auto;
+}
+
+body:has(dialog[open]:not(:modal)) { padding-right: calc(var(--panel) + var(--gap)); }
 
 button { font: inherit; }
 dialog form { text-align: right; }

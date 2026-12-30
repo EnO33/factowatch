@@ -122,6 +122,15 @@ let problem = '';
 
 const panel = document.getElementById('panel');
 
+// On a desktop the panel sits beside the cards, which stay in use. Narrower, it
+// is modal and covers the page.
+const wide = matchMedia('(min-width: 60rem)');
+
+function openPanel() {
+  if (wide.matches) panel.show();
+  else panel.showModal();
+}
+
 // The factory named by the fragment of the address: it survives a reload.
 function chosen() {
   return new URLSearchParams(location.hash.slice(1)).get('factory');
@@ -243,7 +252,7 @@ function showPanel() {
   update(body, factory ? [card(factory, element('h2', 'name', factory.name))] : []);
   body.classList.toggle('outdated', problem !== '');
   document.getElementById('panel-notice').textContent = problem || (factory ? '' : `No factory named ${id} is listed.`);
-  if (!panel.open) panel.showModal();
+  if (!panel.open) openPanel();
   document.getElementById('logs').hidden = !factory;
   if (factory) follow(id);
   else if (stream?.id !== id) unfollow();
@@ -253,13 +262,26 @@ function showPanel() {
 // and the focus goes back to the card, even one replaced in the meantime.
 panel.addEventListener('close', () => {
   // The event comes late: the panel may have been opened again.
-  if (!panel.open) unfollow();
+  if (panel.open) return;
+  unfollow();
   const id = panel.dataset.factory;
   if (chosen() === id) history.replaceState(null, '', location.pathname + location.search);
   document.querySelector(`#factories [data-factory="${CSS.escape(id)}"] h2 a`)?.focus();
 });
 
 addEventListener('hashchange', showPanel);
+
+// A modal dialog closes on Escape by itself, the panel beside the cards does not.
+addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !panel.matches(':modal')) panel.close();
+});
+
+// A window that crosses the width opens the panel again, as the other kind.
+wide.addEventListener('change', () => {
+  if (!panel.open) return;
+  panel.close();
+  openPanel();
+});
 
 // The size is remembered by the browser. One that refuses storage starts compact.
 const large = document.getElementById('large');

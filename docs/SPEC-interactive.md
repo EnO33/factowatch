@@ -9,7 +9,9 @@ Extends `docs/SPEC.md`. Where both speak, this file wins.
 only. An unknown id is 404 and no call targets that container.
 
 ### Detail panel
-Click or Enter on a card opens a side panel (full screen on a phone), closed with Escape. The
+Click or Enter on a card opens a side panel (full screen on a phone), closed with Escape. In a
+window at least 60rem wide it sits beside the cards and hides none: the grid reflows into the
+remaining width, and a click on another card shows that one. Narrower, it covers the page. The
 URL fragment (`#factory=<id>`) keeps it open across reloads. It holds the header of the card,
 the timeline and the logs.
 
