@@ -4,6 +4,7 @@ package factory
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -21,7 +22,15 @@ const (
 type Source interface {
 	Containers(ctx context.Context) ([]docker.Container, error)
 	Logs(ctx context.Context, id string) ([]parser.Line, error)
+	Follow(ctx context.Context, id string, emit func(parser.Line) error) error
 }
+
+// Tail gives emit the log of one factory, then each new line, until the log
+// ends, ctx is over or emit fails.
+type Tail func(ctx context.Context, emit func(parser.Line) error) error
+
+// ErrUnknown says that no factory has the name asked for.
+var ErrUnknown = errors.New("no such factory")
 
 // Factory is one factory and its situation.
 type Factory struct {
@@ -65,6 +74,27 @@ func (w Watcher) List(ctx context.Context) ([]Factory, error) {
 			cmp.Compare(a.Container, b.Container))
 	})
 	return factories, nil
+}
+
+// Tail returns the log of the factory whose container is name. No other
+// container can be followed.
+func (w Watcher) Tail(ctx context.Context, name string) (Tail, error) {
+	containers, err := w.Source.Containers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range containers {
+		if c.Name != name {
+			continue
+		}
+		if _, ok := w.inspect(ctx, c); !ok {
+			break
+		}
+		return func(ctx context.Context, emit func(parser.Line) error) error {
+			return w.Source.Follow(ctx, c.ID, emit)
+		}, nil
+	}
+	return nil, ErrUnknown
 }
 
 // inspect reads one container and reports whether it is a factory.

@@ -19,7 +19,7 @@ func get(t *testing.T, host, path string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	req.Host = host
 	rec := httptest.NewRecorder()
-	Handler(func(context.Context) ([]factory.Factory, error) { return nil, nil }).ServeHTTP(rec, req)
+	Handler(context.Background(), func(context.Context) ([]factory.Factory, error) { return nil, nil }, nil).ServeHTTP(rec, req)
 	return rec
 }
 

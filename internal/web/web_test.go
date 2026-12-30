@@ -58,7 +58,7 @@ func TestHandler(t *testing.T) {
 			req := httptest.NewRequest(tt.method, tt.path, nil)
 			req.Host = tt.host
 			rec := httptest.NewRecorder()
-			Handler(tt.list).ServeHTTP(rec, req)
+			Handler(context.Background(), tt.list, nil).ServeHTTP(rec, req)
 			if rec.Code != tt.status || rec.Body.String() != tt.body {
 				t.Errorf("got %d %q, want %d %q", rec.Code, rec.Body, tt.status, tt.body)
 			}

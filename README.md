@@ -76,6 +76,8 @@ A click on a card, or Enter on its name, opens a panel with that card, at the si
 screen of a phone. Escape or the Close button closes it, and the address (`#factory=<container>`)
 reopens it after a reload.
 The same list is available as JSON.
+The log of one listed factory can be followed as Server-Sent Events, its last 200 lines then each
+new one, with ANSI escape sequences removed. The page does not show it yet.
 A container is listed if it has the label `factowatch.enable=true`, is named with `--watch`,
 or its recent logs hold a line of the orchestrator or of the generic protocol
 (see [docs/SPEC.md](docs/SPEC.md)).
@@ -88,6 +90,7 @@ go run ./cmd/factowatch                             # serves on 127.0.0.1:8090
 # the page: open http://127.0.0.1:8090/ in a browser
 curl http://127.0.0.1:8090/healthz                  # ok
 curl http://127.0.0.1:8090/api/factories            # the factories and their state
+curl -N http://127.0.0.1:8090/api/factories/NAME/logs # follow a log, NAME being its container
 go run ./cmd/factowatch --listen 127.0.0.1:9000     # another address
 go run ./cmd/factowatch --docker-sock /path/to.sock # another socket
 go run ./cmd/factowatch --watch my-container        # a factory by name, repeatable
@@ -133,7 +136,8 @@ as its main process or one it starts. A container that has exited shows as `down
 - [x] M14 Detail panel
 - [x] M13a Compact cards
 - [x] M13b Default port
-- [ ] M15 Live logs
+- [x] M15a Log stream
+- [ ] M15b Logs in the panel
 - [ ] M16 Timeline
 - [ ] M17 Notifications and links
 - [ ] M18 Write protection

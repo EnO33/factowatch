@@ -55,7 +55,7 @@ func run(ctx context.Context, args []string, stderr io.Writer) error {
 		return fmt.Errorf("listen: %w", err)
 	}
 	log.Printf("factowatch: listening on http://%s", ln.Addr())
-	return serve(ctx, ln, handler(cfg))
+	return serve(ctx, ln, handler(ctx, cfg))
 }
 
 func parseFlags(args []string, stderr io.Writer) (config, error) {
@@ -87,15 +87,16 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 }
 
 // handler answers for the factories of the Docker daemon named by cfg, or for
-// the fake ones of the demo.
-func handler(cfg config) http.Handler {
+// the fake ones of the demo. The log streams end with ctx, so that they do not
+// hold up the shutdown.
+func handler(ctx context.Context, cfg config) http.Handler {
 	watcher := factory.Watcher{
 		Source:     source(cfg),
 		Watch:      cfg.watch,
 		StuckAfter: cfg.stuckAfter,
 		Now:        time.Now,
 	}
-	return web.Handler(watcher.List)
+	return web.Handler(ctx, watcher.List, watcher.Tail)
 }
 
 func source(cfg config) factory.Source {

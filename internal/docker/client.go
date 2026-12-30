@@ -3,6 +3,7 @@
 package docker
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/binary"
@@ -24,22 +25,27 @@ const maxBody = 16 << 20
 
 var errTooLarge = fmt.Errorf("answer larger than %d MiB", maxBody>>20)
 
+// maxLine bounds one line of a followed log.
+const maxLine = 1 << 20
+
 // Client talks to the daemon behind a unix socket.
 type Client struct {
-	http *http.Client
+	http   *http.Client
+	stream *http.Client // without a timeout: the caller ends a followed log
 }
 
 // New returns a client of the daemon listening on socket. It does not connect.
 func New(socket string) *Client {
-	return &Client{&http.Client{
-		Timeout: 10 * time.Second,
-		Transport: &http.Transport{
-			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-				var d net.Dialer
-				return d.DialContext(ctx, "unix", socket)
-			},
+	transport := &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "unix", socket)
 		},
-	}}
+	}
+	return &Client{
+		http:   &http.Client{Timeout: 10 * time.Second, Transport: transport},
+		stream: &http.Client{Transport: transport},
+	}
 }
 
 // Container is one container of the daemon, running or not.
@@ -86,10 +92,9 @@ func ownName(names []string) string {
 // Logs returns the last 500 log entries of a container as dated lines, oldest
 // first, standard output and error together. A TTY line keeps its carriage return.
 func (c *Client) Logs(ctx context.Context, id string) ([]parser.Line, error) {
-	body, contentType, err := c.get(ctx, "/containers/"+url.PathEscape(id)+"/logs?stderr=1&stdout=1&tail=500&timestamps=1")
-	// The daemon says which format it sends (API 1.42 and later).
-	if err == nil && contentType == "application/vnd.docker.multiplexed-stream" {
-		body, err = demultiplex(body)
+	body, contentType, err := c.get(ctx, logsPath(id, "tail=500"))
+	if err == nil && contentType == multiplexed {
+		body, err = io.ReadAll(&demultiplexer{stream: bytes.NewReader(body)})
 	}
 	if err != nil {
 		return nil, fmt.Errorf("logs of %s: %w", id, err)
@@ -104,6 +109,43 @@ func (c *Client) Logs(ctx context.Context, id string) ([]parser.Line, error) {
 	return lines, nil
 }
 
+// Follow gives emit the last 200 lines of the log of a container, then each new
+// one, until the log ends, ctx is over or emit fails.
+func (c *Client) Follow(ctx context.Context, id string, emit func(parser.Line) error) error {
+	if err := c.follow(ctx, id, emit); err != nil {
+		return fmt.Errorf("follow %s: %w", id, err)
+	}
+	return nil
+}
+
+func (c *Client) follow(ctx context.Context, id string, emit func(parser.Line) error) error {
+	res, err := send(ctx, c.stream, logsPath(id, "follow=1&tail=200"))
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	var log io.Reader = res.Body
+	if res.Header.Get("Content-Type") == multiplexed {
+		log = &demultiplexer{stream: res.Body}
+	}
+	lines := bufio.NewScanner(log)
+	lines.Buffer(nil, maxLine)
+	for lines.Scan() {
+		if err := emit(dated(lines.Text())); err != nil {
+			return err
+		}
+	}
+	return lines.Err()
+}
+
+// The daemon says which format it sends (API 1.42 and later).
+const multiplexed = "application/vnd.docker.multiplexed-stream"
+
+// logsPath is the path of the dated log of a container, both outputs together.
+func logsPath(id, query string) string {
+	return "/containers/" + url.PathEscape(id) + "/logs?" + query + "&stderr=1&stdout=1&timestamps=1"
+}
+
 // dated splits off the timestamp the daemon puts before a line. A line without
 // one is kept whole.
 func dated(line string) parser.Line {
@@ -115,37 +157,62 @@ func dated(line string) parser.Line {
 	return parser.Line{At: at, Text: text}
 }
 
-// demultiplex joins the payloads of a multiplexed stream. Each frame is preceded
-// by 8 bytes: the stream, 3 zeros and the big endian length of the payload.
-func demultiplex(stream []byte) ([]byte, error) {
-	const header, systemError = 8, 3
-	var out bytes.Buffer
-	for len(stream) > 0 {
-		if len(stream) < header {
-			return nil, io.ErrUnexpectedEOF
+// demultiplexer reads the payloads of a multiplexed stream. Each frame is
+// preceded by 8 bytes: the stream, 3 zeros and the big endian length of the payload.
+type demultiplexer struct {
+	stream io.Reader
+	left   int64 // of the payload of the current frame
+}
+
+func (d *demultiplexer) Read(p []byte) (int, error) {
+	const systemError = 3
+	for d.left == 0 {
+		var header [8]byte
+		// EOF between two frames is the end of the log.
+		if _, err := io.ReadFull(d.stream, header[:]); err != nil {
+			return 0, err
 		}
-		kind, size := stream[0], binary.BigEndian.Uint32(stream[4:header])
-		stream = stream[header:]
-		if uint64(size) > uint64(len(stream)) {
-			return nil, io.ErrUnexpectedEOF
+		d.left = int64(binary.BigEndian.Uint32(header[4:]))
+		if header[0] == systemError {
+			message, err := io.ReadAll(io.LimitReader(d.stream, min(d.left, 4096)))
+			if err != nil {
+				return 0, err
+			}
+			return 0, errors.New("daemon: " + string(message))
 		}
-		if kind == systemError {
-			return nil, errors.New("daemon: " + string(stream[:size]))
-		}
-		out.Write(stream[:size])
-		stream = stream[size:]
 	}
-	return out.Bytes(), nil
+	n, err := d.stream.Read(p[:min(int64(len(p)), d.left)])
+	d.left -= int64(n)
+	if err == io.EOF && d.left > 0 {
+		err = io.ErrUnexpectedEOF
+	}
+	return n, err
+}
+
+// send asks the daemon for path. The caller closes the body of the successful
+// answer it returns.
+func send(ctx context.Context, client *http.Client, path string) (*http.Response, error) {
+	// The host is a placeholder: the transport always dials the socket.
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://docker"+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode != http.StatusOK {
+		defer res.Body.Close()
+		// A body that cannot be read leaves the status, which says enough.
+		body, _ := io.ReadAll(io.LimitReader(res.Body, maxBody))
+		return nil, statusError(res.Status, body)
+	}
+	return res, nil
 }
 
 // get returns the body and the content type of a successful answer.
 func (c *Client) get(ctx context.Context, path string) ([]byte, string, error) {
-	// The host is a placeholder: the transport always dials the socket.
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://docker"+path, nil)
-	if err != nil {
-		return nil, "", err
-	}
-	res, err := c.http.Do(req)
+	res, err := send(ctx, c.http, path)
 	if err != nil {
 		return nil, "", err
 	}
@@ -154,8 +221,6 @@ func (c *Client) get(ctx context.Context, path string) ([]byte, string, error) {
 	switch {
 	case err != nil:
 		return nil, "", err
-	case res.StatusCode != http.StatusOK:
-		return nil, "", statusError(res.Status, body)
 	case len(body) > maxBody:
 		return nil, "", errTooLarge
 	}
