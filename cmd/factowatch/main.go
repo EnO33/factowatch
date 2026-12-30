@@ -30,6 +30,7 @@ type config struct {
 	watch      []string
 	stuckAfter time.Duration
 	demo       bool
+	actions    bool
 }
 
 func main() {
@@ -70,6 +71,8 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	})
 	fs.DurationVar(&cfg.stuckAfter, "stuck-after", 45*time.Minute, "`delay` before a busy factory is stuck")
 	fs.BoolVar(&cfg.demo, "demo", false, "show fake factories, without Docker")
+	fs.BoolVar(&cfg.actions, "allow-actions", os.Getenv("FACTOWATCH_ALLOW_ACTIONS") == "1",
+		"serve the write routes (also FACTOWATCH_ALLOW_ACTIONS=1)")
 
 	switch err := fs.Parse(args); {
 	case errors.Is(err, flag.ErrHelp):
@@ -96,7 +99,7 @@ func handler(ctx context.Context, cfg config) http.Handler {
 		StuckAfter: cfg.stuckAfter,
 		Now:        time.Now,
 	}
-	return web.Handler(ctx, watcher.List, watcher.Tail, watcher.Timeline)
+	return web.Handler(ctx, cfg.actions, watcher.List, watcher.Tail, watcher.Timeline)
 }
 
 func source(cfg config) factory.Source {

@@ -28,7 +28,7 @@ One item, one PR. Tick the box in the PR that completes it.
 - [x] **M16a Timeline data.** Pure segment builder with table tests, route, totals. Done when a log starting mid step invents no time.
 - [x] **M16b Timeline in the panel.** Horizontal bar, list and totals under the header of the card. Done when `--demo` shows them, light and dark, on desktop and phone.
 - [x] **M17 Notifications and links.** Browser notifications and repository links. Done when a state change notifies once and a hostile repo value gives no link.
-- [ ] **M18 Write protection.** `--allow-actions`, token, Origin, Host, content type, security headers. No action yet, one test route behind the middleware. Done when each missing condition is a tested 403 and the route is 404 without the flag.
+- [x] **M18 Write protection.** `--allow-actions`, token, Origin, Host, content type, security headers. No action yet, one test route behind the middleware. Done when each missing condition is a tested 403 and the route is 404 without the flag.
 - [ ] **M19 Container actions.** Five typed Docker calls, routes, buttons, confirmations, audit lines. Done when a fake Docker receives only these calls, and only for detected factories.
 - [ ] **M20 GitHub client.** Standard library only, repository allow list, token per owner, errors without secrets. Done when a repository outside the list sends no request, tested with `httptest`.
 - [ ] **M21 Factory pause and resume.** Halt issue, buttons, demo. Done when pause then resume leaves no open halt issue in the fake.

@@ -95,6 +95,9 @@ A container is listed if it has the label `factowatch.enable=true`, is named wit
 or its recent logs hold a line of the orchestrator or of the generic protocol
 (see [docs/SPEC.md](docs/SPEC.md)).
 `--demo` shows one fake factory in each state, without reading Docker.
+`--allow-actions`, or `FACTOWATCH_ALLOW_ACTIONS=1`, turns on the protection of write requests
+([rules](docs/SPEC-interactive.md#request-protection)). There is no action yet: the only write
+route, `/api/actions/check`, does nothing. The page then holds the token that route asks for.
 To run it without a container, you need the Go version named in `go.mod` and access to the Docker
 socket (not needed for `--demo`):
 
@@ -110,6 +113,7 @@ go run ./cmd/factowatch --docker-sock /path/to.sock # another socket
 go run ./cmd/factowatch --watch my-container        # a factory by name, repeatable
 go run ./cmd/factowatch --stuck-after 1h            # default 45m
 go run ./cmd/factowatch --demo                      # fake factories, no Docker needed
+go run ./cmd/factowatch --allow-actions             # also serve the write route
 ```
 
 The container labels `factowatch.name`, `factowatch.stuck-after` and `factowatch.repo`
@@ -160,7 +164,7 @@ as its main process or one it starts. A container that has exited shows as `down
 - [x] M16a Timeline data
 - [x] M16b Timeline in the panel
 - [x] M17 Notifications and links
-- [ ] M18 Write protection
+- [x] M18 Write protection
 - [ ] M19 Container actions
 - [ ] M20 GitHub client
 - [ ] M21 Factory pause and resume

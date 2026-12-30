@@ -4,6 +4,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -35,13 +36,23 @@ type Opener func(ctx context.Context, id string) (factory.Tail, error)
 // factory.ErrUnknown.
 type Historian func(ctx context.Context, id string, since time.Time) (parser.Timeline, error)
 
-// Handler routes every request factowatch answers. All routes are read only.
-// The log streams end once shutdown is over.
-func Handler(shutdown context.Context, list Lister, open Opener, history Historian) http.Handler {
+// Handler routes every request factowatch answers. The write routes exist only
+// when actions is true. The log streams end once shutdown is over.
+func Handler(shutdown context.Context, actions bool, list Lister, open Opener, history Historian) http.Handler {
 	// Sub only fails on an invalid path, and this one is a constant.
-	page, _ := fs.Sub(static, "static")
+	files, _ := fs.Sub(static, "static")
 	mux := http.NewServeMux()
-	mux.Handle("GET /", http.FileServerFS(page))
+	// Not "GET /": it would overlap a write route, which takes every method.
+	mux.Handle("GET /{file}", http.FileServerFS(files))
+	var token string
+	if actions {
+		token = rand.Text()
+		// It does nothing: it shows that a request passes the protection.
+		mux.HandleFunc("/api/actions/check", guard(token, func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		}))
+	}
+	mux.HandleFunc("GET /{$}", index(token))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		// A failed write means the client is gone: there is nobody to tell.
 		_, _ = io.WriteString(w, "ok\n")
@@ -56,7 +67,25 @@ func Handler(shutdown context.Context, list Lister, open Opener, history Histori
 	})
 	mux.HandleFunc("GET /api/factories/{id}/logs", logStream(shutdown, open))
 	mux.HandleFunc("GET /api/factories/{id}/timeline", timeline(history))
-	return localOnly(hardened(mux))
+	return hardened(localOnly(mux))
+}
+
+// index answers with the page, which holds the token the write routes ask for
+// when there is one.
+func index(token string) http.HandlerFunc {
+	// Reading only fails for a file that is not embedded, and this one is.
+	page, _ := static.ReadFile("static/index.html")
+	if token != "" {
+		tag := `<meta name="factowatch-token" content="` + token + `">`
+		page = bytes.Replace(page, []byte("</head>"), []byte(tag+"\n</head>"), 1)
+	}
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		// A page kept by the browser would hold the token of an earlier start.
+		w.Header().Set("Cache-Control", "no-store")
+		// A failed write means the client is gone: there is nobody to tell.
+		_, _ = w.Write(page)
+	}
 }
 
 // timeline answers for the last day, or since the time the query gives.

@@ -20,24 +20,32 @@ func TestParseFlags(t *testing.T) {
 	defaults := config{listen: "127.0.0.1:8090", dockerSock: "/var/run/docker.sock", stuckAfter: 45 * time.Minute}
 	demo := defaults
 	demo.demo = true
+	allowed := defaults
+	allowed.actions = true
 	tests := []struct {
 		name string
+		env  string
 		args []string
 		want config
 		err  error
 	}{
-		{"defaults", nil, defaults, nil},
-		{"all flags", []string{"--listen", "127.0.0.1:9000", "--docker-sock", "/tmp/d.sock",
+		{"defaults", "", nil, defaults, nil},
+		{"all flags", "", []string{"--listen", "127.0.0.1:9000", "--docker-sock", "/tmp/d.sock",
 			"--stuck-after", "1h", "--watch", "a", "--watch", "b"},
-			config{"127.0.0.1:9000", "/tmp/d.sock", []string{"a", "b"}, time.Hour, false}, nil},
-		{"demo", []string{"--demo"}, demo, nil},
-		{"help", []string{"-h"}, config{}, flag.ErrHelp},
-		{"unknown flag", []string{"--nope"}, config{}, errUsage},
-		{"stray argument", []string{"serve"}, config{}, errUsage},
-		{"no delay", []string{"--stuck-after", "0s"}, config{}, errUsage},
+			config{"127.0.0.1:9000", "/tmp/d.sock", []string{"a", "b"}, time.Hour, false, false}, nil},
+		{"demo", "", []string{"--demo"}, demo, nil},
+		{"actions by flag", "", []string{"--allow-actions"}, allowed, nil},
+		{"actions by environment", "1", nil, allowed, nil},
+		{"actions only for 1", "true", nil, defaults, nil},
+		{"flag over environment", "1", []string{"--allow-actions=false"}, defaults, nil},
+		{"help", "", []string{"-h"}, config{}, flag.ErrHelp},
+		{"unknown flag", "", []string{"--nope"}, config{}, errUsage},
+		{"stray argument", "", []string{"serve"}, config{}, errUsage},
+		{"no delay", "", []string{"--stuck-after", "0s"}, config{}, errUsage},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("FACTOWATCH_ALLOW_ACTIONS", tt.env)
 			cfg, err := parseFlags(tt.args, io.Discard)
 			if !errors.Is(err, tt.err) || !reflect.DeepEqual(cfg, tt.want) {
 				t.Errorf("got %+v, %v, want %+v, %v", cfg, err, tt.want, tt.err)
@@ -102,6 +110,19 @@ func TestFactoriesOfTheDemo(t *testing.T) {
 	handler(context.Background(), config{demo: true, dockerSock: "/nonexistent", stuckAfter: time.Hour}).ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"state":"stuck"`) {
 		t.Errorf("got %d %s", rec.Code, rec.Body)
+	}
+}
+
+// The write routes follow the configuration: a GET is refused where the route
+// exists and unknown where it does not.
+func TestActionsFollowTheFlag(t *testing.T) {
+	for actions, want := range map[bool]int{false: http.StatusNotFound, true: http.StatusForbidden} {
+		req := httptest.NewRequest(http.MethodGet, "http://localhost/api/actions/check", nil)
+		rec := httptest.NewRecorder()
+		handler(context.Background(), config{demo: true, actions: actions}).ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Errorf("actions %t: got %d, want %d", actions, rec.Code, want)
+		}
 	}
 }
 
