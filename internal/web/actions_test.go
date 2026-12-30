@@ -41,7 +41,7 @@ func acting(t *testing.T) (http.Handler, string) {
 // actingAs is the same, the actions being run by act.
 func actingAs(t *testing.T, act Actor) (http.Handler, string) {
 	t.Helper()
-	handler := Handler(context.Background(), act, nil, nil, nil)
+	handler := Handler(context.Background(), &Actions{Do: act}, nil, nil, nil)
 	found := tokenTag.FindStringSubmatch(call(handler, http.MethodGet, "/", nil).Body.String())
 	if found == nil || len(found[1]) < 26 {
 		t.Fatalf("no token in the page: %q", found)

@@ -139,3 +139,32 @@ func TestActions(t *testing.T) {
 		}
 	}
 }
+
+// The demo pauses and resumes its fake repositories, without GitHub.
+func TestHalt(t *testing.T) {
+	ctx := context.Background()
+	source := New(time.Now)
+	watcher := factory.Watcher{Source: source, Forge: source, StuckAfter: time.Hour, Now: time.Now}
+	steps := []struct {
+		factory string
+		action  factory.Action // none: only look
+		halted  bool
+	}{
+		{"demo-working", "", false},
+		{"demo-working", factory.Halt, true},
+		{"demo-paused", "", true},
+		{"demo-working", factory.Resume, false},
+		{"demo-paused", "", true}, // another repository
+		{"demo-paused", factory.Resume, false},
+	}
+	for i, step := range steps {
+		if step.action != "" {
+			if _, err := watcher.Act(ctx, step.factory, step.action); err != nil {
+				t.Fatalf("step %d: %v", i, err)
+			}
+		}
+		if halted, err := watcher.Halted(ctx, step.factory); err != nil || halted != step.halted {
+			t.Fatalf("step %d: halted %v, %v", i, halted, err)
+		}
+	}
+}

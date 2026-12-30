@@ -61,7 +61,7 @@ func TestClosingTheStreamClosesDocker(t *testing.T) {
 			ctx, stop := context.WithCancel(context.Background())
 			defer stop()
 			done := make(chan error, 1)
-			go func() { done <- serve(ctx, ln, handler(ctx, config{dockerSock: socket})) }()
+			go func() { done <- serve(ctx, ln, handled(t, ctx, config{dockerSock: socket})) }()
 
 			client := &http.Client{Timeout: 10 * time.Second}
 			res, err := client.Get("http://" + ln.Addr().String() + "/api/factories/one/logs")

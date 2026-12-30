@@ -12,12 +12,16 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/EnO33/factowatch/internal/demo"
 	"github.com/EnO33/factowatch/internal/docker"
 	"github.com/EnO33/factowatch/internal/factory"
+	"github.com/EnO33/factowatch/internal/github"
+	"github.com/EnO33/factowatch/internal/parser"
 	"github.com/EnO33/factowatch/internal/web"
 )
 
@@ -31,6 +35,7 @@ type config struct {
 	stuckAfter time.Duration
 	demo       bool
 	actions    bool
+	repos      []string // those GitHub actions may touch
 }
 
 func main() {
@@ -56,7 +61,11 @@ func run(ctx context.Context, args []string, stderr io.Writer) error {
 		return fmt.Errorf("listen: %w", err)
 	}
 	log.Printf("factowatch: listening on http://%s", ln.Addr())
-	return serve(ctx, ln, handler(ctx, cfg))
+	h, err := handler(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	return serve(ctx, ln, h)
 }
 
 func parseFlags(args []string, stderr io.Writer) (config, error) {
@@ -73,6 +82,21 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	fs.BoolVar(&cfg.demo, "demo", false, "show fake factories, without Docker")
 	fs.BoolVar(&cfg.actions, "allow-actions", os.Getenv("FACTOWATCH_ALLOW_ACTIONS") == "1",
 		"serve the write routes (also FACTOWATCH_ALLOW_ACTIONS=1)")
+
+	addRepo := func(repo string) error {
+		if parser.Repository(repo) == "" {
+			return fmt.Errorf("%q is not owner/name", repo)
+		}
+		cfg.repos = append(cfg.repos, repo)
+		return nil
+	}
+	fs.Func("repo", "`owner/name` of a repository GitHub actions may touch (repeatable, also FACTOWATCH_REPOS)", addRepo)
+	for _, repo := range strings.FieldsFunc(os.Getenv("FACTOWATCH_REPOS"), func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
+		if err := addRepo(repo); err != nil {
+			fmt.Fprintf(stderr, "FACTOWATCH_REPOS: %v\n", err)
+			return config{}, errUsage
+		}
+	}
 
 	switch err := fs.Parse(args); {
 	case errors.Is(err, flag.ErrHelp):
@@ -92,25 +116,29 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 // handler answers for the factories of the Docker daemon named by cfg, or for
 // the fake ones of the demo. The log streams end with ctx, so that they do not
 // hold up the shutdown.
-func handler(ctx context.Context, cfg config) http.Handler {
+func handler(ctx context.Context, cfg config) (http.Handler, error) {
 	watcher := factory.Watcher{
-		Source:     source(cfg),
 		Watch:      cfg.watch,
 		StuckAfter: cfg.stuckAfter,
 		Now:        time.Now,
 	}
-	var act web.Actor // nil: no write route
-	if cfg.actions {
-		act = watcher.Act
-	}
-	return web.Handler(ctx, act, watcher.List, watcher.Tail, watcher.Timeline)
-}
-
-func source(cfg config) factory.Source {
+	var forge factory.Forge
 	if cfg.demo {
-		return demo.New(time.Now)
+		fake := demo.New(time.Now)
+		watcher.Source, forge = fake, fake
+	} else {
+		client, err := github.New(cfg.repos, os.Getenv)
+		if err != nil {
+			return nil, err
+		}
+		watcher.Source, forge = docker.New(cfg.dockerSock), client
 	}
-	return docker.New(cfg.dockerSock)
+	var act *web.Actions // nil: no write route
+	if cfg.actions {
+		watcher.Forge = forge
+		act = &web.Actions{Do: watcher.Act, Halted: watcher.Halted}
+	}
+	return web.Handler(ctx, act, watcher.List, watcher.Tail, watcher.Timeline), nil
 }
 
 // serve answers on ln until ctx is cancelled, then lets running requests finish.

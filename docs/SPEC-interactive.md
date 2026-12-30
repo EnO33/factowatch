@@ -93,9 +93,16 @@ No CORS header is ever sent. `Content-Security-Policy: default-src 'self'` and
   that the agent is interrupted and may leave uncommitted files.
 
 ### Factory pause and resume
-- Pause: create an issue labelled `factory:halt`, titled `Paused from FactoWatch`. The factory
-  finishes its current step, then stops taking work. The page says so.
-- Resume: close the open `factory:halt` issues of the repository.
+- `POST /api/factories/{id}/actions/{halt|resume}`, protected and audited as the container
+  actions. `GET /api/factories` says `"halt": true` for a factory whose repository is listed with
+  `--repo` and has a token. Any other factory answers 409 and nothing is sent to GitHub.
+- `GET /api/factories/{id}/halt` (only with `--allow-actions`) answers `{"halted":bool}`: whether
+  the repository has an open `factory:halt` issue.
+- Pause (`halt`): create an issue labelled `factory:halt`, titled `Paused from FactoWatch`, unless
+  one is already open. The factory finishes its current step, then stops taking work. The page says
+  so. GitHub silently drops labels set without push access: an issue created without the label is
+  reported as a failure.
+- Resume: close the open `factory:halt` issues of the repository, the first 100 at most.
 - Preferred over the container pause, and presented first.
 
 ### Retry a blocked pull request

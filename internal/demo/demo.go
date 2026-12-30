@@ -24,6 +24,7 @@ type fake struct {
 	name  string
 	state string // of the container
 	lines []line
+	repo  string // of the label, when the log names none
 }
 
 // after returns the log of a factory that has been through the whole pipeline
@@ -40,40 +41,45 @@ func after(last ...line) []line {
 	}, last...)
 }
 
+// pausedRepo is the repository of the factory that starts paused.
+const pausedRepo = "EnO33/paused-demo"
+
 var fakes = []fake{
 	{"demo-working", "running", after(
-		line{12 * time.Minute, "→ developer: implement the next roadmap item"})},
+		line{12 * time.Minute, "→ developer: implement the next roadmap item"}), ""},
 	{"demo-checking", "running", after(
-		line{3 * time.Minute, "gates on PR #12 (1a2b3c4)"})},
+		line{3 * time.Minute, "gates on PR #12 (1a2b3c4)"}), ""},
 	{"demo-idle", "running", after(
-		line{8 * time.Minute, "✓ PR #11 merged"})},
+		line{8 * time.Minute, "✓ PR #11 merged"}), ""},
 	{"demo-waiting", "running", after(
-		line{95 * time.Minute, "the factory is waiting for the board: PR #7 needs a decision"})},
+		line{95 * time.Minute, "the factory is waiting for the board: PR #7 needs a decision"}), ""},
 	{"demo-paused", "running", []line{
-		{30 * time.Minute, "factory:halt issue open: paused"}}},
+		{30 * time.Minute, "factory:halt issue open: paused"}}, pausedRepo},
 	{"demo-failed", "running", after(
-		line{5 * time.Minute, "✗ reviewer failed (exit status 1). Pausing 900s. See the log."})},
+		line{5 * time.Minute, "✗ reviewer failed (exit status 1). Pausing 900s. See the log."}), ""},
 	// This one has no developer nor merge: a step never logged is not shown.
 	{"demo-stuck", "running", []line{
 		{3 * time.Hour, "→ architect: design the change"},
 		{2 * time.Hour, "→ reviewer: review PR #9"},
-		{52 * time.Minute, "→ security-auditor: audit PR #9"}}},
-	{"demo-down", "exited", nil},
-	{"demo-unknown", "running", nil},
+		{52 * time.Minute, "→ security-auditor: audit PR #9"}}, ""},
+	{"demo-down", "exited", nil, ""},
+	{"demo-unknown", "running", nil, ""},
 }
 
-// Source is a factory.Source that needs no Docker. The age of each line is
-// counted from Now, so the states stay the same however long the demo runs.
+// Source is a factory.Source and a factory.Forge that needs no Docker nor GitHub.
+// The age of each line is counted from Now, so the states stay the same however
+// long the demo runs.
 type Source struct {
 	Now func() time.Time
 
 	mu      sync.Mutex
 	changed map[string]string // the state of the containers an action was run on
+	halted  map[string]bool   // the repositories with an open halt issue
 }
 
 // New returns a demo with every container as it starts.
 func New(now func() time.Time) *Source {
-	return &Source{Now: now, changed: map[string]string{}}
+	return &Source{Now: now, changed: map[string]string{}, halted: map[string]bool{pausedRepo: true}}
 }
 
 func (s *Source) state(f fake) string {
@@ -106,15 +112,43 @@ func (s *Source) Stop(_ context.Context, id string) error { return s.set(id, "ex
 // Start marks a fake container running.
 func (s *Source) Start(_ context.Context, id string) error { return s.set(id, "running") }
 
+// Ready accepts every repository: none of the demo is real.
+func (s *Source) Ready(repo string) bool { return repo != "" }
+
+// HaltIssues returns one fake issue while a repository is halted.
+func (s *Source) HaltIssues(_ context.Context, repo string) ([]int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.halted[repo] {
+		return []int{1}, nil
+	}
+	return nil, nil
+}
+
+// OpenHalt marks a fake repository halted.
+func (s *Source) OpenHalt(_ context.Context, repo string) error { return s.halt(repo, true) }
+
+// CloseIssue marks a fake repository resumed.
+func (s *Source) CloseIssue(_ context.Context, repo string, _ int) error { return s.halt(repo, false) }
+
+func (s *Source) halt(repo string, halted bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.halted[repo] = halted
+	return nil
+}
+
 // Containers returns the fake containers, all marked as factories.
 func (s *Source) Containers(context.Context) ([]docker.Container, error) {
 	containers := make([]docker.Container, len(fakes))
 	for i, f := range fakes {
-		containers[i] = docker.Container{ID: f.name, Name: f.name, State: s.state(f), Labels: map[string]string{
+		labels := map[string]string{
 			"factowatch.enable": "true",
 			// Fixed, so that --stuck-after does not change what the demo shows.
 			"factowatch.stuck-after": "45m",
-		}}
+			"factowatch.repo":        f.repo,
+		}
+		containers[i] = docker.Container{ID: f.name, Name: f.name, State: s.state(f), Labels: labels}
 	}
 	return containers, nil
 }
