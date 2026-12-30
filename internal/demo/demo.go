@@ -30,8 +30,8 @@ func after(last ...line) []line {
 		{6 * time.Hour, "starting (repo=EnO33/factowatch, wip=1)"},
 		{5 * time.Hour, "→ developer: implement the next roadmap item"},
 		{4 * time.Hour, "→ reviewer: review PR #6"},
-		{3 * time.Hour, "→ security: review PR #6"},
-		{160 * time.Minute, "⚠ security had no effect on PR #6: no verdict posted"},
+		{3 * time.Hour, "→ security-auditor: audit PR #6"},
+		{160 * time.Minute, "⚠ security-auditor had no effect on PR #6: no verdict posted"},
 		{150 * time.Minute, "gates on PR #6 (0f9e8d7)"},
 		{140 * time.Minute, "✓ PR #6 merged"},
 	}, last...)
@@ -53,7 +53,7 @@ var fakes = []fake{
 	// This one has no developer nor merge: a step never logged is not shown.
 	{"demo-stuck", "running", []line{
 		{2 * time.Hour, "→ reviewer: review PR #9"},
-		{52 * time.Minute, "→ security: review PR #9"}}},
+		{52 * time.Minute, "→ security-auditor: audit PR #9"}}},
 	{"demo-down", "exited", nil},
 	{"demo-unknown", "running", nil},
 }

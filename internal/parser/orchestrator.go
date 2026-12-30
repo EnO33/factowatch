@@ -22,7 +22,7 @@ var idleSummary = regexp.MustCompile(`^(?:the factory is idle: (.*)|nothing to d
 
 // stageMessage matches the messages that name a step of the pipeline: the one
 // non empty group is the step.
-var stageMessage = regexp.MustCompile(`^(?:[→✓✗⚠] (developer|reviewer|security)[: ]|(gates) on |✓ PR #\d+ (merge)d$|✗ (merge) of )`)
+var stageMessage = regexp.MustCompile(`^(?:[→✓✗⚠] (developer|reviewer|security|security-auditor)[: ]|(gates) on |✓ PR #\d+ (merge)d$|✗ (merge) of )`)
 
 // repository matches the owner/name form of a GitHub repository. A name made of
 // dots only would change the path of a link.

@@ -50,7 +50,7 @@ type Line struct {
 var pullRequest = regexp.MustCompile(`PR #\d+`)
 
 // pipeline is the steps a change goes through, in their order.
-var pipeline = []string{"developer", "reviewer", "security", "gates", "merge"}
+var pipeline = []string{"developer", "reviewer", "security", "security-auditor", "gates", "merge"}
 
 // roadmap is the target of a mission that names no pull request.
 const roadmap = "roadmap"

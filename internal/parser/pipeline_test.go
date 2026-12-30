@@ -14,6 +14,7 @@ func TestPipeline(t *testing.T) {
 		developer = "→ developer: Mission: implement the next roadmap item."
 		reviewer  = "→ reviewer: Mission: review PR #7."
 		security  = "→ security: Mission: review PR #7."
+		auditor   = "→ security-auditor: Mission: audit PR #7."
 		gates     = "gates on PR #7 (603c91a)"
 		merged    = "✓ PR #7 merged"
 		all       = "developer reviewer security gates merge"
@@ -31,6 +32,13 @@ func TestPipeline(t *testing.T) {
 		{"security", []string{security}, "security", "security"},
 		{"gates", []string{gates}, "gates", "gates"},
 		{"merge", full, all, "merge"},
+		{"with the auditor", []string{developer, reviewer, auditor}, "developer reviewer security-auditor", "security-auditor"},
+		{"with the auditor, to the merge", []string{developer, reviewer, auditor, gates, merged}, "developer reviewer security-auditor gates merge", "merge"},
+		{"without the auditor", []string{developer, reviewer, gates}, "developer reviewer gates", "gates"},
+		{"a finished audit", []string{"✓ security-auditor (log: x)"}, "security-auditor", "security-auditor"},
+		{"a failed audit", []string{"✗ security-auditor failed (x). Pausing 60s."}, "security-auditor", "security-auditor"},
+		{"an audit without effect", []string{"⚠ security-auditor had no effect on PR #7: x"}, "security-auditor", "security-auditor"},
+		{"generic auditor", []string{`{"state":"working","step":"security-auditor"}`}, "security-auditor", "security-auditor"},
 		{"the order is the pipeline's, not the log's", []string{merged, gates, developer}, "developer gates merge", "developer"},
 		{"a finished agent", []string{"✓ reviewer (log: x)"}, "reviewer", "reviewer"},
 		{"a failed agent", []string{"✗ security failed (x). Pausing 60s."}, "security", "security"},

@@ -39,7 +39,7 @@ func TestEveryState(t *testing.T) {
 				got[f.State]++
 				stages[f.Stage] = true
 			}
-			for _, stage := range []string{"developer", "reviewer", "security", "gates", "merge"} {
+			for _, stage := range []string{"developer", "reviewer", "security-auditor", "gates", "merge"} {
 				if !stages[stage] {
 					t.Errorf("no factory at %s", stage)
 				}
