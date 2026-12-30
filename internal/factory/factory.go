@@ -145,6 +145,11 @@ func (w Watcher) inspect(ctx context.Context, c docker.Container) (Factory, bool
 	case w.stuck(c, status):
 		status.State = Stuck
 	}
+	// The label, when set, has the only word on the repository: a value that is not
+	// one links nowhere, whatever the log says.
+	if repo := c.Labels["factowatch.repo"]; repo != "" {
+		status.Repo = parser.Repository(repo)
+	}
 	name := cmp.Or(c.Labels["factowatch.name"], c.Labels["com.docker.compose.project"], c.Name)
 	return Factory{Name: name, Container: c.Name, Status: status}, true
 }

@@ -28,9 +28,14 @@ var stageMessage = regexp.MustCompile(`^(?:✓ PR #\d+ (merge)d$|✗ (merge) of 
 // dots only would change the path of a link.
 var repository = regexp.MustCompile(`^[A-Za-z0-9_-]+/\.*[A-Za-z0-9_-][A-Za-z0-9._-]*$`)
 
+// Repository returns name if it has that form, else nothing.
+func Repository(name string) string {
+	return repository.FindString(name)
+}
+
 var rules = []rule{
 	on(`^starting \(repo=([^,]*), wip=\d+\)$`, func(m []string, _ time.Time) Status {
-		return Status{State: Idle, Detail: m[1], Repo: repository.FindString(m[1])}
+		return Status{State: Idle, Detail: m[1], Repo: Repository(m[1])}
 	}),
 	on(`^→ ([^:]+): (.*)$`, func(m []string, _ time.Time) Status {
 		return Status{State: Working, Step: m[1], Detail: m[2]}

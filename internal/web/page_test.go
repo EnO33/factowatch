@@ -166,6 +166,7 @@ func TestScriptLinksOnlyToGitHubAndToThePage(t *testing.T) {
 		"'href'", "'href'", // the favicon
 		"'href'", // the focused link, found again after a refresh
 		"location.hash", "location.pathname", "location.search",
+		"location.hash", // a clicked notification opens the panel
 	}
 	if found := other.FindAllString(script, -1); !slices.Equal(slices.Sorted(slices.Values(found)), slices.Sorted(slices.Values(want))) {
 		t.Errorf("app.js makes links with %q", found)
@@ -201,8 +202,8 @@ func TestPageHasADetailPanel(t *testing.T) {
 func TestPageHasTwoSizes(t *testing.T) {
 	tests := []struct{ path, holds string }{
 		{"/", `<label><input type="checkbox" id="large"> Large</label>`},
-		{"/app.js", "localStorage.getItem('large')"},
-		{"/app.js", "localStorage.setItem('large'"},
+		{"/app.js", "large.checked = remembered('large');"},
+		{"/app.js", "remember('large', large.checked);"},
 		{"/app.js", "document.documentElement.classList.toggle('large', large.checked)"},
 		{"/style.css", ":root.large {"},
 		{"/style.css", "--count: 1.1rem;"},
@@ -342,5 +343,40 @@ func TestPanelShowsTheTimeline(t *testing.T) {
 		if !strings.Contains(get(t, "localhost", tt.path).Body.String(), tt.holds) {
 			t.Errorf("%s does not hold %q", tt.path, tt.holds)
 		}
+	}
+}
+
+// No script runs here, so this reads the sources: a button, and nothing else,
+// asks for the permission, and a factory is told of once, when it enters a state
+// that needs the human.
+func TestPageNotifies(t *testing.T) {
+	script := get(t, "localhost", "/app.js").Body.String()
+	tests := []struct{ path, holds string }{
+		{"/", `<button type="button" id="notify" hidden></button>`},
+		{"/app.js", "const alerting = ['waiting', 'failed', 'stuck'];"},
+		// The first answer is only remembered.
+		{"/app.js", "let seen = null;"},
+		{"/app.js", "const first = seen === null;"},
+		// A refresh in the same state is no news.
+		{"/app.js", "const entered = alerting.includes(state) && seen.get(container) !== state;"},
+		{"/app.js", "if (entered && !first && notifying()) tell(factory);"},
+		// A factory gone for a moment, or unread, keeps the state it had.
+		{"/app.js", "if (state !== 'unknown') seen.set(container, state);"},
+		{"/app.js", "announce(factories);"},
+		{"/app.js", "window.focus();"},
+		{"/app.js", "location.hash = new URLSearchParams({ factory: factory.container });"},
+		// The choice survives a reload, and a browser that refuses storage.
+		{"/app.js", "remembered('notify')"},
+		{"/app.js", "remember('notify', wanted);"},
+	}
+	for _, tt := range tests {
+		if !strings.Contains(get(t, "localhost", tt.path).Body.String(), tt.holds) {
+			t.Errorf("%s does not hold %q", tt.path, tt.holds)
+		}
+	}
+	// Asked once in the source, inside the click of the button.
+	asked := regexp.MustCompile(`(?s)notify\.addEventListener\('click'.*?Notification\.requestPermission\(\).*?\n}\);`)
+	if strings.Count(script, "requestPermission") != 1 || !asked.MatchString(script) {
+		t.Error("the permission is not asked by the button only")
 	}
 }
