@@ -42,5 +42,12 @@ go test -race ./...
 Branch from `main` and keep one change per pull request. Use conventional commits, with a plain
 English sentence as the subject and the reason in the body. Write everything in English.
 
+## Releases
+
+The owner releases by pushing a tag `vX.Y.Z` on `main`. The release workflow then publishes
+Linux and macOS binaries with their checksums on GitHub, and an image for amd64 and arm64 on
+`ghcr.io`. A tag such as `v1.0.0-rc.1` makes a pre-release and leaves `latest` alone. Pull
+requests run the same builds (`scripts/release.sh`) and publish nothing.
+
 The pictures of the demo page in `docs/assets/` are screenshots of `--demo` in a 960 by 640
 window. Take them again when the page changes.

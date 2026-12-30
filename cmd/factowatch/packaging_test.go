@@ -48,7 +48,7 @@ func TestComposePublishesOnLoopbackOnly(t *testing.T) {
 
 func TestImageBuildsWithTheGoOfTheModule(t *testing.T) {
 	want := captures(t, read(t, "go.mod"), `(?m)^go (\S+)$`)[0]
-	got := captures(t, read(t, "Dockerfile"), `(?m)^FROM golang:([0-9.]+)`)[0]
+	got := captures(t, read(t, "Dockerfile"), `(?m)^FROM (?:--platform=\S+ )?golang:([0-9.]+)`)[0]
 	if got != want {
 		t.Errorf("Dockerfile builds with Go %s, go.mod names %s", got, want)
 	}
