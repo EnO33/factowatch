@@ -17,6 +17,7 @@ One item, one PR. Tick the box in the PR that completes it.
 - [x] **M11 Pipeline view.** Each card shows developer, reviewer, security, gates, merge with the current step highlighted. A step a factory never logs is not shown. Done when `--demo` shows it at every step, light and dark.
 - [x] **M12 At a glance.** Summary header with counts, larger cards filling the width, tab title and favicon reflecting stuck or failed factories. Done when readable from two metres on a desktop screen and on a phone.
 - [x] **M13 Links.** PR and issue numbers link to GitHub when the repository is known from the logs. Done when a log line cannot produce a link outside github.com.
+- [x] **M14 Detail panel.** Panel, fragment URL, keyboard, phone layout, demo data. Done when every card opens and closes by mouse and keyboard.
 - [ ] **M13a Compact cards.** Smaller type and spacing so that six factories fit a 1080p screen without scrolling, a `Large` toggle keeps today's sizes for a wall screen, remembered per browser. The step name is not repeated under the pipeline, and no step is highlighted as running when the factory is idle: the last one is only marked. Done when `--demo` shows both sizes, light and dark.
 - [ ] **M13b Default port.** Publish on 127.0.0.1:8090 by default, the port being set by `FACTOWATCH_PORT`. Done when compose, README and specs agree.
 - [ ] **M14 Detail panel.** Panel, fragment URL, keyboard, phone layout, demo data. Done when every card opens and closes by mouse and keyboard.

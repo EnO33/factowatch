@@ -65,15 +65,27 @@ function tab(news, icon) {
   if (link.getAttribute('href') !== icon) link.setAttribute('href', icon);
 }
 
-function card(factory) {
+// The name of a card in the list: a link that opens its panel. The style
+// stretches it over the whole card, so a click anywhere and Enter both work.
+function opener(factory) {
+  const open = document.createElement('a');
+  open.href = `#factory=${encodeURIComponent(factory.container)}`;
+  open.textContent = factory.name;
+  const title = element('h2', 'name', '');
+  title.append(open);
+  return title;
+}
+
+function card(factory, title) {
   const node = element('article', factory.state, '');
+  node.dataset.factory = factory.container;
   const add = (tag, className, text) => {
     if (text) node.append(element(tag, className, text));
   };
   const addLinked = (className, text) => {
     if (text) node.append(linked(element('p', className, text), factory.repo));
   };
-  add('h2', 'name', factory.name);
+  node.append(title);
   add('p', 'state', factory.state);
   if (factory.pipeline) node.append(pipeline(factory.pipeline, factory.stage));
   addLinked('step', factory.step);
@@ -88,6 +100,56 @@ function card(factory) {
   return node;
 }
 
+// Puts the nodes in place of the children of parent. Unchanged ones stay, and a
+// focused link keeps the focus when its card has to be replaced.
+function update(parent, nodes) {
+  if (nodes.length === parent.children.length && nodes.every((node, i) => node.isEqualNode(parent.children[i]))) return;
+  const key = (link) => `${link.closest('article').dataset.factory} ${link.getAttribute('href')}`;
+  const focused = parent.contains(document.activeElement) ? key(document.activeElement) : '';
+  parent.replaceChildren(...nodes);
+  if (focused) [...parent.querySelectorAll('a')].find((link) => key(link) === focused)?.focus({ preventScroll: true });
+}
+
+// The last answer, and why there is no newer one.
+let factories = null;
+let problem = '';
+
+const panel = document.getElementById('panel');
+
+// The factory named by the fragment of the address: it survives a reload.
+function chosen() {
+  return new URLSearchParams(location.hash.slice(1)).get('factory');
+}
+
+// Opens, fills or closes the panel. A refresh never closes it: a factory that is
+// gone is said to be.
+function showPanel() {
+  const id = chosen();
+  if (!id) {
+    panel.close();
+    return;
+  }
+  if (!factories) return; // nothing to show before the first answer
+  const factory = factories.find((one) => one.container === id);
+  const body = document.getElementById('panel-body');
+  panel.dataset.factory = id;
+  panel.setAttribute('aria-label', factory ? factory.name : id);
+  update(body, factory ? [card(factory, element('h2', 'name', factory.name))] : []);
+  body.classList.toggle('outdated', problem !== '');
+  document.getElementById('panel-notice').textContent = problem || (factory ? '' : `No factory named ${id} is listed.`);
+  if (!panel.open) panel.showModal();
+}
+
+// Escape and the button close the dialog by themselves: the fragment follows,
+// and the focus goes back to the card, even one replaced in the meantime.
+panel.addEventListener('close', () => {
+  const id = panel.dataset.factory;
+  if (chosen() === id) history.replaceState(null, '', location.pathname + location.search);
+  document.querySelector(`#factories [data-factory="${CSS.escape(id)}"] h2 a`)?.focus();
+});
+
+addEventListener('hashchange', showPanel);
+
 async function refresh() {
   const notice = document.getElementById('notice');
   const list = document.getElementById('factories');
@@ -95,12 +157,9 @@ async function refresh() {
   try {
     const response = await fetch('api/factories', { signal: AbortSignal.timeout(30000) });
     if (!response.ok) throw new Error(await response.text());
-    const factories = await response.json();
-    // Unchanged cards stay: replacing them would take the focus from a link.
-    const cards = factories.map(card);
-    if (cards.length !== list.children.length || cards.some((node, i) => !node.isEqualNode(list.children[i]))) {
-      list.replaceChildren(...cards);
-    }
+    factories = await response.json();
+    problem = '';
+    update(list, factories.map((factory) => card(factory, opener(factory))));
     summarise(factories);
     list.classList.remove('outdated');
     summary.classList.remove('outdated');
@@ -111,8 +170,10 @@ async function refresh() {
     summary.classList.add('outdated');
     // The tab must not go on saying that all is well.
     tab('no answer', 'unknown.svg');
-    notice.textContent = `Cannot read the factories: ${error.message}`;
+    problem = `Cannot read the factories: ${error.message}`;
+    notice.textContent = problem;
   }
+  showPanel();
   // Scheduled after the answer, so that a slow daemon never has two requests.
   setTimeout(refresh, 5000);
 }

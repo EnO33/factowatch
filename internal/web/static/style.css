@@ -72,6 +72,7 @@ main {
 :where(#summary li, article) { --state: var(--grey); }
 
 article {
+  position: relative;
   padding: 1rem 1.25rem;
   font-size: 1.25rem;
   background: var(--card);
@@ -90,6 +91,32 @@ article {
 .duration { font-size: 1.75rem; font-weight: 700; }
 .retry, .error { color: var(--muted); }
 a { color: inherit; }
+
+/* The link of the name covers its card; the links in the text stay above it. */
+h2 a { text-decoration: none; }
+h2 a::after { content: ""; position: absolute; inset: 0; }
+p a { position: relative; z-index: 1; }
+h2 a:focus-visible { outline: none; }
+article:has(h2 a:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+/* At the right edge, and the whole screen of a phone. */
+dialog {
+  box-sizing: border-box;
+  width: min(40rem, 100%);
+  max-width: 100%;
+  height: 100%;
+  max-height: 100%;
+  margin: 0 0 0 auto;
+  padding: 1rem;
+  background: var(--page);
+  color: var(--text);
+  border: 0;
+  border-left: 1px solid var(--muted);
+}
+
+button { font: inherit; }
+dialog form { text-align: right; }
+#panel-body { margin-top: .5rem; }
 
 .pipeline {
   display: flex;
