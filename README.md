@@ -263,4 +263,4 @@ as its main process or one it starts. A container that has exited shows as `down
 - [x] M22a Retry a blocked PR, server
 - [x] M22b Retry a blocked PR in the panel
 - [x] M23 Deployment and docs
-- [ ] M24 Hardening
+- [x] M24 Hardening
