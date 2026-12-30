@@ -24,6 +24,11 @@ type Source interface {
 	Logs(ctx context.Context, id string) ([]parser.Line, error)
 	Follow(ctx context.Context, id string, emit func(parser.Line) error) error
 	History(ctx context.Context, id string, since time.Time) ([]parser.Line, error)
+	Pause(ctx context.Context, id string) error
+	Unpause(ctx context.Context, id string) error
+	Restart(ctx context.Context, id string) error
+	Stop(ctx context.Context, id string) error
+	Start(ctx context.Context, id string) error
 }
 
 // Tail gives emit the log of one factory, then each new line, until the log
@@ -32,6 +37,30 @@ type Tail func(ctx context.Context, emit func(parser.Line) error) error
 
 // ErrUnknown says that no factory has the name asked for.
 var ErrUnknown = errors.New("no such factory")
+
+// ErrState says that an action does not apply to the container as it is.
+var ErrState = errors.New("the container is not in a state for this action")
+
+// Action is one of the things that can be done to the container of a factory.
+type Action string
+
+// The actions, named after those of Docker.
+const (
+	Pause   Action = "pause"
+	Unpause Action = "unpause"
+	Restart Action = "restart"
+	Stop    Action = "stop"
+	Start   Action = "start"
+)
+
+// applicable lists the actions of each state of a container.
+var applicable = map[string][]Action{
+	"running":    {Pause, Restart, Stop},
+	"paused":     {Unpause},
+	"restarting": {Stop},
+	"exited":     {Start},
+	"created":    {Start},
+}
 
 // Factory is one factory and its situation.
 type Factory struct {
@@ -80,7 +109,7 @@ func (w Watcher) List(ctx context.Context) ([]Factory, error) {
 // Tail returns the log of the factory whose container is name. No other
 // container can be followed.
 func (w Watcher) Tail(ctx context.Context, name string) (Tail, error) {
-	c, err := w.find(ctx, name)
+	c, _, err := w.find(ctx, name)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +120,7 @@ func (w Watcher) Tail(ctx context.Context, name string) (Tail, error) {
 
 // Timeline returns what the factory whose container is name did since a time.
 func (w Watcher) Timeline(ctx context.Context, name string, since time.Time) (parser.Timeline, error) {
-	c, err := w.find(ctx, name)
+	c, _, err := w.find(ctx, name)
 	if err != nil {
 		return parser.Timeline{}, err
 	}
@@ -107,22 +136,43 @@ func (w Watcher) Timeline(ctx context.Context, name string, since time.Time) (pa
 	return parser.Segments(lines, now), nil
 }
 
-// find returns the container of the factory named name, or ErrUnknown.
-func (w Watcher) find(ctx context.Context, name string) (docker.Container, error) {
+// Act does action to the container of the factory whose container is name, and
+// to no other. It returns the display name of the factory, when there is one.
+func (w Watcher) Act(ctx context.Context, name string, action Action) (string, error) {
+	c, found, err := w.find(ctx, name)
+	if err != nil {
+		return "", err
+	}
+	if !slices.Contains(applicable[c.State], action) {
+		return found.Name, ErrState
+	}
+	do := map[Action]func(context.Context, string) error{
+		Pause:   w.Source.Pause,
+		Unpause: w.Source.Unpause,
+		Restart: w.Source.Restart,
+		Stop:    w.Source.Stop,
+		Start:   w.Source.Start,
+	}[action]
+	return found.Name, do(ctx, c.ID)
+}
+
+// find returns the factory named name and its container, or ErrUnknown.
+func (w Watcher) find(ctx context.Context, name string) (docker.Container, Factory, error) {
 	containers, err := w.Source.Containers(ctx)
 	if err != nil {
-		return docker.Container{}, err
+		return docker.Container{}, Factory{}, err
 	}
 	for _, c := range containers {
 		if c.Name != name {
 			continue
 		}
-		if _, ok := w.inspect(ctx, c); !ok {
+		found, ok := w.inspect(ctx, c)
+		if !ok {
 			break
 		}
-		return c, nil
+		return c, found, nil
 	}
-	return docker.Container{}, ErrUnknown
+	return docker.Container{}, Factory{}, ErrUnknown
 }
 
 // inspect reads one container and reports whether it is a factory.
@@ -138,10 +188,13 @@ func (w Watcher) inspect(ctx context.Context, c docker.Container) (Factory, bool
 	if err != nil {
 		status.LastError, status.LastErrorAt = err.Error(), time.Time{}
 	}
+	// The log does not tell when a container stopped or was paused: no step, no since.
+	halted := parser.Status{State: Down, Repo: status.Repo, LastError: status.LastError, LastErrorAt: status.LastErrorAt}
 	switch {
+	case c.State == "paused":
+		status, status.State, status.Detail = halted, parser.Paused, "container paused"
 	case c.State != "running":
-		// The log does not tell when the container stopped: no step, no since.
-		status = parser.Status{State: Down, Repo: status.Repo, LastError: status.LastError, LastErrorAt: status.LastErrorAt}
+		status = halted
 	case w.stuck(c, status):
 		status.State = Stuck
 	}

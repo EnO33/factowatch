@@ -83,7 +83,11 @@ No CORS header is ever sent. `Content-Security-Policy: default-src 'self'` and
 `POST /api/factories/{id}/actions/{pause|unpause|restart|stop|start}`
 - They map to the Docker endpoints of the same name. No other Docker write exists. The Docker
   client exposes one typed function per action, never a generic request.
-- Only the buttons valid for the container state are shown.
+- They apply by container state: `running` pause, restart, stop; `paused` unpause; `restarting`
+  stop; `exited` and `created` start. Any other request is 409. Only the buttons valid for the
+  state are shown.
+- A paused container shows as `paused`, with the detail `container paused`.
+- Success is 204. An action has 2 minutes and goes on if the page goes away.
 - The confirmation says the consequence. Restart and stop while `working` or `checking` warn
   that the agent is interrupted and may leave uncommitted files.
 

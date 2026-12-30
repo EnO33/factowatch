@@ -5,7 +5,7 @@ services:
     ports:
       - "127.0.0.1:${FACTOWATCH_PORT:-8090}:8080"
     volumes:
-      # The socket grants control of the host. factowatch only sends GET requests.
+      # The socket grants control of the host. factowatch only sends GET requests here: actions are off.
       - /var/run/docker.sock:/var/run/docker.sock
     # The process stays root, the owner of the socket, but with no capability.
     cap_drop: [ALL]

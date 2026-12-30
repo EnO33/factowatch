@@ -27,6 +27,7 @@ func logLines(texts ...string) []parser.Line {
 }
 
 type fake struct {
+	Source     // nil: no action is run on this one
 	containers []docker.Container
 	logs       []parser.Line
 	listErr    error
@@ -188,7 +189,7 @@ func TestOrder(t *testing.T) {
 		containers = append(containers, docker.Container{ID: name, Name: name, State: "running", Labels: enabled})
 	}
 	line := func(message string) []parser.Line { return logLines("2026-12-30T10:00:00Z [orchestrator] " + message) }
-	src := byID{containers, map[string][]parser.Line{
+	src := byID{containers: containers, logs: map[string][]parser.Line{
 		"e-working": line("→ developer: build"),
 		"d-waiting": line("the factory is waiting for the board: PR #3"),
 		"c-idle":    line("nothing to do"),
@@ -213,6 +214,7 @@ func TestOrder(t *testing.T) {
 
 // byID is a Source in which each container has its own log.
 type byID struct {
+	Source     // nil: no action is run on this one
 	containers []docker.Container
 	logs       map[string][]parser.Line
 }
@@ -263,10 +265,10 @@ func TestTail(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			source := &followed{Source: demoless{
+			source := &followed{Source: fake{containers: []docker.Container{
 				{ID: "1", Name: "shop", Labels: map[string]string{"factowatch.enable": "true"}},
 				{ID: "2", Name: "db"},
-			}}
+			}}}
 			tail, err := Watcher{Source: source, Now: time.Now}.Tail(context.Background(), tt.ask)
 			if !errors.Is(err, tt.want) || !slices.Equal(source.read, tt.read) || source.followed != nil {
 				t.Fatalf("got %v, read %v, followed %v", err, source.read, source.followed)
@@ -281,14 +283,6 @@ func TestTail(t *testing.T) {
 		})
 	}
 }
-
-// demoless is containers without any log.
-type demoless []docker.Container
-
-func (d demoless) Containers(context.Context) ([]docker.Container, error)          { return d, nil }
-func (demoless) Logs(context.Context, string) ([]parser.Line, error)               { return nil, nil }
-func (demoless) History(context.Context, string, time.Time) ([]parser.Line, error) { return nil, nil }
-func (demoless) Follow(context.Context, string, func(parser.Line) error) error     { return nil }
 
 func TestTimelineOfAFactory(t *testing.T) {
 	now := time.Date(2026, 12, 30, 11, 0, 0, 0, time.UTC)
@@ -346,5 +340,70 @@ func TestRepositoryLabel(t *testing.T) {
 				t.Errorf("got %+v, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// acted records the actions asked of Docker.
+type acted struct {
+	Source
+	state string
+	calls *[]string
+}
+
+func (a acted) Containers(context.Context) ([]docker.Container, error) {
+	return []docker.Container{
+		{ID: "1", Name: "alpha", State: a.state, Labels: map[string]string{"factowatch.enable": "true", "factowatch.name": "Alpha"}},
+		{ID: "2", Name: "database", State: a.state},
+	}, nil
+}
+func (acted) Logs(context.Context, string) ([]parser.Line, error) { return nil, nil }
+func (a acted) record(call string) error {
+	*a.calls = append(*a.calls, call)
+	return nil
+}
+func (a acted) Pause(_ context.Context, id string) error   { return a.record("pause " + id) }
+func (a acted) Unpause(_ context.Context, id string) error { return a.record("unpause " + id) }
+func (a acted) Restart(_ context.Context, id string) error { return a.record("restart " + id) }
+func (a acted) Stop(_ context.Context, id string) error    { return a.record("stop " + id) }
+func (a acted) Start(_ context.Context, id string) error   { return a.record("start " + id) }
+
+func TestAct(t *testing.T) {
+	valid := map[string][]Action{
+		"running":    {Pause, Restart, Stop},
+		"paused":     {Unpause},
+		"restarting": {Stop},
+		"exited":     {Start},
+		"created":    {Start},
+		"dead":       nil,
+		"removing":   nil,
+	}
+	for state, allowed := range valid {
+		for _, action := range []Action{Pause, Unpause, Restart, Stop, Start, "kill", ""} {
+			var calls []string
+			w := Watcher{Source: acted{state: state, calls: &calls}}
+			name, err := w.Act(context.Background(), "alpha", action)
+			want, wantErr := []string(nil), ErrState
+			if slices.Contains(allowed, action) {
+				want, wantErr = []string{string(action) + " 1"}, nil
+			}
+			if name != "Alpha" || !errors.Is(err, wantErr) || !slices.Equal(calls, want) {
+				t.Errorf("%s when %s: %q, %v, calls %q", action, state, name, err, calls)
+			}
+		}
+	}
+	for _, id := range []string{"database", "1", "nobody"} {
+		var calls []string
+		w := Watcher{Source: acted{state: "running", calls: &calls}}
+		if _, err := w.Act(context.Background(), id, Stop); !errors.Is(err, ErrUnknown) || calls != nil {
+			t.Errorf("%s: %v, calls %q", id, err, calls)
+		}
+	}
+}
+
+func TestPausedContainer(t *testing.T) {
+	var calls []string
+	list, err := Watcher{Source: acted{state: "paused", calls: &calls}}.List(context.Background())
+	if err != nil || len(list) != 1 || list[0].State != parser.Paused || list[0].Detail != "container paused" {
+		t.Errorf("got %+v, %v", list, err)
 	}
 }

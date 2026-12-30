@@ -99,12 +99,16 @@ func handler(ctx context.Context, cfg config) http.Handler {
 		StuckAfter: cfg.stuckAfter,
 		Now:        time.Now,
 	}
-	return web.Handler(ctx, cfg.actions, watcher.List, watcher.Tail, watcher.Timeline)
+	var act web.Actor // nil: no write route
+	if cfg.actions {
+		act = watcher.Act
+	}
+	return web.Handler(ctx, act, watcher.List, watcher.Tail, watcher.Timeline)
 }
 
 func source(cfg config) factory.Source {
 	if cfg.demo {
-		return demo.Source{Now: time.Now}
+		return demo.New(time.Now)
 	}
 	return docker.New(cfg.dockerSock)
 }
