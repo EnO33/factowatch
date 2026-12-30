@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/EnO33/factowatch/internal/docker"
@@ -76,7 +77,7 @@ func TestActionRoute(t *testing.T) {
 }
 
 func TestOneActionAtATime(t *testing.T) {
-	audited(t)
+	lines := audited(t)
 	started, release := make(chan string), make(chan struct{})
 	handler, token := actingAs(t, func(_ context.Context, id string, _ factory.Action) (string, error) {
 		started <- id
@@ -92,6 +93,10 @@ func TestOneActionAtATime(t *testing.T) {
 	<-started
 	if code, body := post(handler, token, "/api/factories/alpha/actions/stop"); code != 409 || body != "an action is already running on this factory\n" {
 		t.Errorf("same factory: %d %q", code, body)
+	}
+	const refused = `action="stop" factory="" target="alpha" result="an action is already running on this factory"`
+	if got := lines.String(); !strings.Contains(got, refused) || strings.Count(got, "\n") != 1 {
+		t.Errorf("audit of the refused action: %q", got)
 	}
 	go send("beta")
 	<-started
@@ -128,5 +133,29 @@ func TestActionOutlivesThePage(t *testing.T) {
 	}
 	if time.Until(rec.deadline) < actionTimeout {
 		t.Errorf("write deadline: %v", rec.deadline)
+	}
+}
+
+// The shutdown gives an action under way a moment, then cancels it, so that its
+// line is logged before factowatch stops.
+func TestShutdownEndsAnAction(t *testing.T) {
+	lines := audited(t)
+	synctest.Test(t, func(t *testing.T) {
+		shutdown, stop := context.WithCancel(context.Background())
+		defer stop()
+		handler := Handler(shutdown, func(ctx context.Context, _ string, _ factory.Action) (string, error) {
+			<-ctx.Done()
+			return "Alpha", ctx.Err()
+		}, nil, nil, nil)
+		token := tokenTag.FindStringSubmatch(call(handler, http.MethodGet, "/", nil).Body.String())[1]
+		began := time.Now()
+		time.AfterFunc(time.Second, stop)
+		post(handler, token, "/api/factories/alpha/actions/stop")
+		if took := time.Since(began); took != time.Second+actionGrace {
+			t.Errorf("the action ended after %v", took)
+		}
+	})
+	if got := lines.String(); !strings.Contains(got, `factory="Alpha" target="alpha" result="context canceled"`) {
+		t.Errorf("audit: %q", got)
 	}
 }

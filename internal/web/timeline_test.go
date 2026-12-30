@@ -24,7 +24,7 @@ func TestTimelineRoute(t *testing.T) {
 		}
 		return parser.Timeline{}, factory.ErrUnknown
 	}
-	const body = `{"segments":[],"workingSeconds":0,"waitingSeconds":0,"merged":1,"sentBack":0}` + "\n"
+	const body = `{"segments":[],"workingSeconds":0,"waitingSeconds":0,"merged":1,"sentBack":0,"running":false}` + "\n"
 	day := time.Now().Add(-24 * time.Hour)
 	tests := []struct {
 		name, host, path string

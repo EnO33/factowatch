@@ -37,7 +37,8 @@ type Opener func(ctx context.Context, id string) (factory.Tail, error)
 type Historian func(ctx context.Context, id string, since time.Time) (parser.Timeline, error)
 
 // Handler routes every request factowatch answers. The write routes exist only
-// when act is not nil. The log streams end once shutdown is over.
+// when act is not nil. Once shutdown is over, the log streams end and the actions
+// under way are soon cancelled.
 func Handler(shutdown context.Context, act Actor, list Lister, open Opener, history Historian) http.Handler {
 	// Sub only fails on an invalid path, and this one is a constant.
 	files, _ := fs.Sub(static, "static")
@@ -47,7 +48,7 @@ func Handler(shutdown context.Context, act Actor, list Lister, open Opener, hist
 	var token string
 	if act != nil {
 		token = rand.Text()
-		mux.HandleFunc("/api/factories/{id}/actions/{action}", guard(token, containerAction(act)))
+		mux.HandleFunc("/api/factories/{id}/actions/{action}", guard(token, containerAction(shutdown, act)))
 	}
 	mux.HandleFunc("GET /{$}", index(token))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {

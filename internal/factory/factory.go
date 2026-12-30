@@ -130,10 +130,13 @@ func (w Watcher) Timeline(ctx context.Context, name string, since time.Time) (pa
 	}
 	// The log does not tell when a container stopped: nothing counts until now.
 	var now time.Time
-	if c.State == "running" {
+	running := c.State == "running"
+	if running {
 		now = w.Now()
 	}
-	return parser.Segments(lines, now), nil
+	timeline := parser.Segments(lines, now)
+	timeline.Running = running
+	return timeline, nil
 }
 
 // Act does action to the container of the factory whose container is name, and

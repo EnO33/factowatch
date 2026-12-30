@@ -18,13 +18,18 @@ import (
 // it kills it, longer than a read takes.
 const actionTimeout = 2 * time.Minute
 
+// actionGrace is what an action under way still has once factowatch stops: less
+// than the server waits for its requests.
+const actionGrace = 4 * time.Second
+
 // Actor does action to the factory named by id, and returns its display name.
 type Actor func(ctx context.Context, id string, action factory.Action) (string, error)
 
 var actions = []factory.Action{factory.Pause, factory.Unpause, factory.Restart, factory.Stop, factory.Start}
 
-// containerAction runs one action at a time per factory and logs each.
-func containerAction(act Actor) http.HandlerFunc {
+// containerAction runs one action at a time per factory and logs each. Those
+// under way are cancelled a moment after shutdown is over.
+func containerAction(shutdown context.Context, act Actor) http.HandlerFunc {
 	var running sync.Map // the ids with an action under way
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, action := r.PathValue("id"), factory.Action(r.PathValue("action"))
@@ -43,6 +48,7 @@ func containerAction(act Actor) http.HandlerFunc {
 		// that its result is known and logged.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), actionTimeout)
 		defer cancel()
+		defer context.AfterFunc(shutdown, func() { time.AfterFunc(actionGrace, cancel) })()
 		// The server gives an answer less time than an action may take. A writer
 		// that has no deadline to move needs none.
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(actionTimeout + 10*time.Second))

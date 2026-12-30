@@ -296,6 +296,7 @@ func TestTimelineOfAFactory(t *testing.T) {
 	}{
 		{"running", "shop", "running", nil, nil, 3600},
 		{"stopped", "shop", "exited", nil, nil, 0},
+		{"paused", "shop", "paused", nil, nil, 0},
 		{"unreadable", "shop", "running", broken, broken, 0},
 		{"unknown", "db", "running", nil, ErrUnknown, 0},
 	}
@@ -305,7 +306,8 @@ func TestTimelineOfAFactory(t *testing.T) {
 				Labels: map[string]string{"factowatch.enable": "true"}}}, logs: log, logsErr: tt.err}
 			watcher := Watcher{Source: src, Now: func() time.Time { return now }}
 			got, err := watcher.Timeline(context.Background(), tt.id, now.Add(-24*time.Hour))
-			if !errors.Is(err, tt.want) || got.WorkingSeconds != tt.working {
+			if !errors.Is(err, tt.want) || got.WorkingSeconds != tt.working ||
+				got.Running != (tt.state == "running" && tt.want == nil) {
 				t.Errorf("got %+v, %v", got, err)
 			}
 		})

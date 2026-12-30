@@ -33,8 +33,8 @@ the timeline and the logs.
 - `GET /api/factories/{id}/timeline?since=<RFC3339>` (default: last 24 hours), from the logs
   only (Docker `since` parameter). Nothing is stored.
 - A segment: kind (agent, gates, waiting, paused, failed, idle), label, target, start, end, outcome.
-- The answer is `{"segments":[...],"workingSeconds":0,"waitingSeconds":0,"merged":0,"sentBack":0}`,
-  oldest segment first. Only the last 10000 lines since that time are read,
+- The answer is `{"segments":[...],"workingSeconds":0,"waitingSeconds":0,"merged":0,"sentBack":0,
+  "running":true}`, oldest segment first, `running` saying whether the container runs. Only the last 10000 lines since that time are read,
   fewer when they exceed 16 MiB. Time working is the agent and gates segments.
 - The last segment has no end. It counts until now, or not at all when the container is not
   running: the log does not say when it stopped.
@@ -87,7 +87,8 @@ No CORS header is ever sent. `Content-Security-Policy: default-src 'self'` and
   stop; `exited` and `created` start. Any other request is 409. Only the buttons valid for the
   state are shown.
 - A paused container shows as `paused`, with the detail `container paused`.
-- Success is 204. An action has 2 minutes and goes on if the page goes away.
+- Success is 204. An action has 2 minutes and goes on if the page goes away. When factowatch
+  stops, an action still under way has 4 seconds, then is cancelled, so that it is logged.
 - The confirmation says the consequence. Restart and stop while `working` or `checking` warn
   that the agent is interrupted and may leave uncommitted files.
 

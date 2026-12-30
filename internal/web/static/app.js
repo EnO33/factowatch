@@ -256,14 +256,14 @@ function moment(time) {
 // A segment takes the colour of the state it is: an agent works, gates check.
 const colours = { agent: 'working', gates: 'checking' };
 
-// Draws what a factory did, or nothing. The last segment of a running factory
+// Draws what a factory did, or nothing. The last segment of a running container
 // goes on; any other without an end stopped at a time the log does not say.
-function draw(did, running, repo) {
+function draw(did, repo) {
   const now = Date.now();
   const segments = (did?.segments ?? []).map((segment, i, all) => {
     const last = i === all.length - 1;
     const start = Date.parse(segment.start);
-    const end = segment.end ? Date.parse(segment.end) : last && running ? now : null;
+    const end = segment.end ? Date.parse(segment.end) : last && did.running ? now : null;
     const what = segment.kind === 'agent' ? segment.label : [segment.kind, segment.label].filter(Boolean).join(': ');
     const name = [what, segment.target, segment.outcome].filter(Boolean).join(', ');
     let time = end === null ? 'end not logged' : duration(end - start);
@@ -327,7 +327,7 @@ async function showTimeline(factory) {
     if (!response.ok) throw new Error(await response.text());
     const did = await response.json();
     if (timeline.dataset.factory !== id) return;
-    draw(did, factory.state !== 'down', factory.repo);
+    draw(did, factory.repo);
     timeline.classList.remove('outdated');
     notice.textContent = did.segments.length ? '' : 'Nothing logged in the last 24 hours.';
   } catch (error) {
