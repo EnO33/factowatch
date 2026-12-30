@@ -58,7 +58,7 @@ func TestHandler(t *testing.T) {
 			req := httptest.NewRequest(tt.method, tt.path, nil)
 			req.Host = tt.host
 			rec := httptest.NewRecorder()
-			Handler(context.Background(), tt.list, nil).ServeHTTP(rec, req)
+			Handler(context.Background(), tt.list, nil, nil).ServeHTTP(rec, req)
 			if rec.Code != tt.status || rec.Body.String() != tt.body {
 				t.Errorf("got %d %q, want %d %q", rec.Code, rec.Body, tt.status, tt.body)
 			}
@@ -74,7 +74,7 @@ func TestHandler(t *testing.T) {
 // local Host, cannot read the answer.
 func TestNoCORSHeader(t *testing.T) {
 	list := func(context.Context) ([]factory.Factory, error) { return nil, nil }
-	handler := Handler(context.Background(), list, tailing(saying(nil, parser.Line{Text: "a"})))
+	handler := Handler(context.Background(), list, tailing(saying(nil, parser.Line{Text: "a"})), nil)
 	for _, path := range []string{"/", "/app.js", "/healthz", "/api/factories", "/api/factories/shop/logs", "/api/factories/db/logs"} {
 		for _, method := range []string{http.MethodGet, http.MethodOptions} {
 			req := httptest.NewRequest(method, path, nil)

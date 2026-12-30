@@ -4,6 +4,7 @@ package demo
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/EnO33/factowatch/internal/docker"
@@ -97,6 +98,12 @@ func (s Source) Follow(ctx context.Context, id string, emit func(parser.Line) er
 		}
 	}
 	return nil
+}
+
+// History returns the lines of the log dated since a time.
+func (s Source) History(ctx context.Context, id string, since time.Time) ([]parser.Line, error) {
+	lines, err := s.Logs(ctx, id)
+	return slices.DeleteFunc(lines, func(l parser.Line) bool { return l.At.Before(since) }), err
 }
 
 // Logs returns the orchestrator log of the container named by id.

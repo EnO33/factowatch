@@ -33,6 +33,13 @@ the timeline and the logs.
 - `GET /api/factories/{id}/timeline?since=<RFC3339>` (default: last 24 hours), from the logs
   only (Docker `since` parameter). Nothing is stored.
 - A segment: kind (agent, gates, waiting, paused, failed, idle), label, target, start, end, outcome.
+- The answer is `{"segments":[...],"workingSeconds":0,"waitingSeconds":0,"merged":0,"sentBack":0}`,
+  oldest segment first. Only the last 10000 lines since that time are read. Time working is the
+  agent and gates segments.
+- The last segment has no end. It counts until now, or not at all when the container is not
+  running: the log does not say when it stopped.
+- An outcome is `done`, `no effect`, `merged`, `sent back`, `blocked` or `failed`, and is left out
+  when no line says how a run ended.
 - The panel shows a horizontal bar and the list under it, plus totals: time working, time
   waiting for the human, PRs merged, PRs sent back.
 - A log that starts in the middle of a step yields no invented start time.

@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/EnO33/factowatch/internal/factory"
 	"github.com/EnO33/factowatch/internal/parser"
 )
 
@@ -32,13 +31,8 @@ func logStream(shutdown context.Context, open Opener) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
 		tail, err := open(r.Context(), id)
-		switch {
-		case errors.Is(err, factory.ErrUnknown):
-			http.Error(w, err.Error(), http.StatusNotFound)
-			return
-		case err != nil:
-			log.Printf("factowatch: logs of %q: %v", id, err)
-			http.Error(w, "cannot read the logs", http.StatusBadGateway)
+		if err != nil {
+			refuse(w, id, err)
 			return
 		}
 		// The stream ends when the reader leaves or the server shuts down.

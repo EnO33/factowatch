@@ -98,6 +98,8 @@ func orchestrator(line string, prev State) (event, bool) {
 				progress: next.State == Checking || strings.HasPrefix(m[0], "✓ "),
 				merged:   strings.HasPrefix(m[0], "✓ PR #"),
 				starts:   strings.HasPrefix(m[0], "starting "),
+				sentBack: strings.HasPrefix(m[0], "✗ PR #") && strings.HasSuffix(m[0], " sent back to changes-requested"),
+				noEffect: strings.HasPrefix(m[0], "⚠ "),
 			}
 			if s := stageMessage.FindStringSubmatch(m[0]); s != nil {
 				said.stage = agentName.FindString(strings.Join(s[1:], ""))

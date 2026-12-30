@@ -88,3 +88,22 @@ func TestFollow(t *testing.T) {
 		t.Error("an unknown container is followed")
 	}
 }
+
+// The demo has a timeline without Docker, from the time asked for.
+func TestHistory(t *testing.T) {
+	now := func() time.Time { return time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC) }
+	watcher := factory.Watcher{Source: Source{Now: now}, Now: now}
+	tests := []struct {
+		since  time.Duration
+		merged int
+	}{
+		{24 * time.Hour, 2},
+		{time.Hour, 1},
+	}
+	for _, tt := range tests {
+		got, err := watcher.Timeline(context.Background(), "demo-idle", now().Add(-tt.since))
+		if err != nil || got.Merged != tt.merged {
+			t.Errorf("since %v: got %+v, %v", tt.since, got, err)
+		}
+	}
+}

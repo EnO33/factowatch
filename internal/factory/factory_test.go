@@ -33,8 +33,11 @@ type fake struct {
 	logsErr    error
 }
 
-func (f fake) Containers(context.Context) ([]docker.Container, error)      { return f.containers, f.listErr }
-func (f fake) Logs(context.Context, string) ([]parser.Line, error)         { return f.logs, f.logsErr }
+func (f fake) Containers(context.Context) ([]docker.Container, error) { return f.containers, f.listErr }
+func (f fake) Logs(context.Context, string) ([]parser.Line, error)    { return f.logs, f.logsErr }
+func (f fake) History(context.Context, string, time.Time) ([]parser.Line, error) {
+	return f.logs, f.logsErr
+}
 func (fake) Follow(context.Context, string, func(parser.Line) error) error { return nil }
 
 func list(t *testing.T, src fake, after time.Duration) []Factory {
@@ -214,8 +217,11 @@ type byID struct {
 	logs       map[string][]parser.Line
 }
 
-func (b byID) Containers(context.Context) ([]docker.Container, error)      { return b.containers, nil }
-func (b byID) Logs(_ context.Context, id string) ([]parser.Line, error)    { return b.logs[id], nil }
+func (b byID) Containers(context.Context) ([]docker.Container, error)   { return b.containers, nil }
+func (b byID) Logs(_ context.Context, id string) ([]parser.Line, error) { return b.logs[id], nil }
+func (b byID) History(_ context.Context, id string, _ time.Time) ([]parser.Line, error) {
+	return b.logs[id], nil
+}
 func (byID) Follow(context.Context, string, func(parser.Line) error) error { return nil }
 
 // The last error of a stopped factory still names pull requests to link to.
@@ -279,6 +285,35 @@ func TestTail(t *testing.T) {
 // demoless is containers without any log.
 type demoless []docker.Container
 
-func (d demoless) Containers(context.Context) ([]docker.Container, error)      { return d, nil }
-func (demoless) Logs(context.Context, string) ([]parser.Line, error)           { return nil, nil }
-func (demoless) Follow(context.Context, string, func(parser.Line) error) error { return nil }
+func (d demoless) Containers(context.Context) ([]docker.Container, error)          { return d, nil }
+func (demoless) Logs(context.Context, string) ([]parser.Line, error)               { return nil, nil }
+func (demoless) History(context.Context, string, time.Time) ([]parser.Line, error) { return nil, nil }
+func (demoless) Follow(context.Context, string, func(parser.Line) error) error     { return nil }
+
+func TestTimelineOfAFactory(t *testing.T) {
+	now := time.Date(2026, 12, 30, 11, 0, 0, 0, time.UTC)
+	log := logLines("2026-12-30T10:00:00Z [orchestrator] → developer: go")
+	broken := errors.New("no log")
+	tests := []struct {
+		name, id, state string
+		err             error
+		want            error
+		working         int64
+	}{
+		{"running", "shop", "running", nil, nil, 3600},
+		{"stopped", "shop", "exited", nil, nil, 0},
+		{"unreadable", "shop", "running", broken, broken, 0},
+		{"unknown", "db", "running", nil, ErrUnknown, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			src := fake{containers: []docker.Container{{ID: "a", Name: "shop", State: tt.state,
+				Labels: map[string]string{"factowatch.enable": "true"}}}, logs: log, logsErr: tt.err}
+			watcher := Watcher{Source: src, Now: func() time.Time { return now }}
+			got, err := watcher.Timeline(context.Background(), tt.id, now.Add(-24*time.Hour))
+			if !errors.Is(err, tt.want) || got.WorkingSeconds != tt.working {
+				t.Errorf("got %+v, %v", got, err)
+			}
+		})
+	}
+}

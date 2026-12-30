@@ -80,6 +80,10 @@ The panel also follows the log of the factory: errors and warnings stand out, `A
 `Problems` filter the lines, scrolling up stops the auto scroll until resumed, and at most 2000
 lines are kept. Closing the panel closes the stream.
 The same list is available as JSON.
+So is the timeline of one listed factory, over the last 24 hours or `since` a given time: what it did
+and when (agent, gates, waiting, paused, failed, idle), with the time working, the time waiting for
+you and the pull requests merged and sent back. It starts at the first line that says what the
+factory does, and reads at most the last 10000 lines. The page does not show it.
 The log of one listed factory can be followed as Server-Sent Events, its last 200 lines then each
 new one, with ANSI escape sequences removed.
 A container is listed if it has the label `factowatch.enable=true`, is named with `--watch`,
@@ -95,6 +99,7 @@ go run ./cmd/factowatch                             # serves on 127.0.0.1:8090
 curl http://127.0.0.1:8090/healthz                  # ok
 curl http://127.0.0.1:8090/api/factories            # the factories and their state
 curl -N http://127.0.0.1:8090/api/factories/NAME/logs # follow a log, NAME being its container
+curl http://127.0.0.1:8090/api/factories/NAME/timeline # what it did
 go run ./cmd/factowatch --listen 127.0.0.1:9000     # another address
 go run ./cmd/factowatch --docker-sock /path/to.sock # another socket
 go run ./cmd/factowatch --watch my-container        # a factory by name, repeatable
@@ -147,7 +152,8 @@ as its main process or one it starts. A container that has exited shows as `down
 - [x] M15a Audit step
 - [x] M15b Panel layout
 - [x] M15c Dynamic agents
-- [ ] M16 Timeline
+- [x] M16a Timeline data
+- [ ] M16b Timeline in the panel
 - [ ] M17 Notifications and links
 - [ ] M18 Write protection
 - [ ] M19 Container actions
