@@ -33,6 +33,9 @@ type Status struct {
 	// LastError is the latest failure or warning, kept until its target progresses.
 	LastError   string    `json:"lastError,omitempty"`
 	LastErrorAt time.Time `json:"lastErrorAt,omitzero"`
+	// Pipeline is the steps of the pipeline the log has named, in their order.
+	Pipeline []string `json:"pipeline,omitempty"`
+	Stage    string   `json:"stage,omitempty"` // the one the factory is at, if any
 }
 
 // Line is one log line and the time Docker received it, zero when unknown.
@@ -44,6 +47,9 @@ type Line struct {
 // pullRequest finds the target a line names.
 var pullRequest = regexp.MustCompile(`PR #\d+`)
 
+// pipeline is the steps a change goes through, in their order.
+var pipeline = []string{"developer", "reviewer", "security", "gates", "merge"}
+
 // roadmap is the target of a mission that names no pull request.
 const roadmap = "roadmap"
 
@@ -53,6 +59,8 @@ type event struct {
 	target   string // empty for the one the factory is on
 	progress bool   // the target moved forward
 	merged   bool   // a pull request was merged, which also moves the roadmap forward
+	stage    string // the step of the pipeline the line names, if it names one
+	leaves   bool   // the factory is no longer at any step of the pipeline
 }
 
 // Parse folds log lines, oldest first, into the status of the factory. The two
@@ -63,6 +71,8 @@ func Parse(lines []Line) Status {
 	// so the mission may be missing: the work is then about the roadmap.
 	current, failing := roadmap, ""
 	var step string // the step of the work
+	var stage string
+	named := map[string]bool{} // the steps of the pipeline the log has named
 	for _, line := range lines {
 		text := strings.TrimSuffix(line.Text, "\r")
 		next, ok := generic(text, line.At, status.State, step)
@@ -82,7 +92,19 @@ func Parse(lines []Line) Status {
 		if next.LastError != "" {
 			failing, next.LastErrorAt = target, next.Since
 		}
+		switch {
+		case next.stage != "":
+			stage, named[next.stage] = next.stage, true
+		case next.leaves:
+			stage = ""
+		}
 		status = enter(status, next.Status)
+	}
+	status.Stage = stage
+	for _, s := range pipeline {
+		if named[s] {
+			status.Pipeline = append(status.Pipeline, s)
+		}
 	}
 	return status
 }

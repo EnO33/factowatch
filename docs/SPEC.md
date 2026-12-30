@@ -71,6 +71,25 @@ It disappears when a later line shows progress on the same target:
 
 An agent or step that only starts, `nothing to do` and resting after a failure do not clear it.
 
+## Pipeline
+A card shows the steps `developer`, `reviewer`, `security`, `gates` and `merge`, in that order,
+and highlights the one the factory is at. Only the steps named in the lines read are shown.
+
+| Line | Step |
+|---|---|
+| `→`, `✓`, `✗` or `⚠` followed by `developer`, `reviewer` or `security` | that agent |
+| `gates on PR #N` | gates |
+| `✓ PR #N merged`, `✗ merge of PR #N refused ...` | merge |
+| generic protocol with `step` set to one of the five | that step |
+| generic protocol, `checking` with another or no `step` | gates |
+
+The highlight stays on the last step named, also once that step is over. It goes away on
+`starting`, `nothing to do`, `the factory is idle`, `the factory is waiting for the board` (unless
+the factory already is `waiting`, for the two idle messages), on a pause and on a mission for
+another agent. In the generic
+protocol it goes away on a `step` outside the five, on `paused` and on an `idle` that does not end
+a run. A `down` factory shows no pipeline.
+
 ## Stuck
 `working` or `checking` for longer than `--stuck-after` (default 45m, label
 `factowatch.stuck-after` overrides) becomes `stuck`. The orchestrator is silent while an agent

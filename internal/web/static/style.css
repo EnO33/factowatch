@@ -64,3 +64,27 @@ article {
 
 .state { color: var(--state); font-weight: 700; text-transform: uppercase; }
 .duration, .retry, .error { color: var(--muted); }
+
+.pipeline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  margin: .5rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: .8rem;
+}
+
+.pipeline li {
+  padding: 0 .4rem;
+  color: var(--muted);
+  border: 1px solid var(--muted);
+  border-radius: 1rem;
+}
+
+.pipeline [aria-current] {
+  color: var(--card);
+  background: var(--state);
+  border-color: var(--state);
+  font-weight: 700;
+}

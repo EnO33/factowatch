@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"reflect"
 	"testing"
 	"time"
 )
@@ -54,7 +55,7 @@ func TestOrchestratorRows(t *testing.T) {
 				tt.want.LastErrorAt = at(0)
 			}
 			got := Parse(plain("2026-12-30T10:00:00Z [orchestrator] " + tt.message))
-			if got != tt.want {
+			if !sameStatus(got, tt.want) {
 				t.Errorf("got  %+v\nwant %+v", got, tt.want)
 			}
 		})
@@ -135,9 +136,15 @@ func TestOrchestratorFold(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := Parse(plain(tt.lines...)); got != tt.want {
+			if got := Parse(plain(tt.lines...)); !sameStatus(got, tt.want) {
 				t.Errorf("got  %+v\nwant %+v", got, tt.want)
 			}
 		})
 	}
+}
+
+// sameStatus compares all but the pipeline, which pipeline_test.go covers.
+func sameStatus(got, want Status) bool {
+	got.Pipeline, got.Stage = nil, ""
+	return reflect.DeepEqual(got, want)
 }

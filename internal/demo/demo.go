@@ -23,22 +23,35 @@ type fake struct {
 	lines []line
 }
 
+// after returns the log of a factory that has been through the whole pipeline
+// once, then wrote last.
+func after(last ...line) []line {
+	return append([]line{
+		{5 * time.Hour, "→ developer: implement the next roadmap item"},
+		{4 * time.Hour, "→ reviewer: review PR #6"},
+		{3 * time.Hour, "→ security: review PR #6"},
+		{150 * time.Minute, "gates on PR #6 (0f9e8d7)"},
+		{140 * time.Minute, "✓ PR #6 merged"},
+	}, last...)
+}
+
 var fakes = []fake{
-	{"demo-working", "running", []line{
-		{12 * time.Minute, "→ developer: implement the next roadmap item"}}},
-	{"demo-checking", "running", []line{
-		{3 * time.Minute, "gates on PR #12 (1a2b3c4)"}}},
-	{"demo-idle", "running", []line{
-		{20 * time.Minute, "✓ PR #11 merged"},
-		{8 * time.Minute, "nothing to do"}}},
-	{"demo-waiting", "running", []line{
-		{95 * time.Minute, "the factory is waiting for the board: PR #7 needs a decision"}}},
+	{"demo-working", "running", after(
+		line{12 * time.Minute, "→ developer: implement the next roadmap item"})},
+	{"demo-checking", "running", after(
+		line{3 * time.Minute, "gates on PR #12 (1a2b3c4)"})},
+	{"demo-idle", "running", after(
+		line{8 * time.Minute, "✓ PR #11 merged"})},
+	{"demo-waiting", "running", after(
+		line{95 * time.Minute, "the factory is waiting for the board: PR #7 needs a decision"})},
 	{"demo-paused", "running", []line{
 		{30 * time.Minute, "factory:halt issue open: paused"}}},
-	{"demo-failed", "running", []line{
-		{5 * time.Minute, "✗ reviewer failed (exit status 1). Pausing 900s. See the log."}}},
+	{"demo-failed", "running", after(
+		line{5 * time.Minute, "✗ reviewer failed (exit status 1). Pausing 900s. See the log."})},
+	// This one has no developer nor merge: a step never logged is not shown.
 	{"demo-stuck", "running", []line{
-		{52 * time.Minute, "→ developer: fix PR #9"}}},
+		{2 * time.Hour, "→ reviewer: review PR #9"},
+		{52 * time.Minute, "→ security: review PR #9"}}},
 	{"demo-down", "exited", nil},
 	{"demo-unknown", "running", nil},
 }
