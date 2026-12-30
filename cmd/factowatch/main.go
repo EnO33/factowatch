@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/EnO33/factowatch/internal/docker"
+	"github.com/EnO33/factowatch/internal/factory"
 	"github.com/EnO33/factowatch/internal/web"
 )
 
@@ -22,7 +24,10 @@ import (
 var errUsage = errors.New("usage")
 
 type config struct {
-	listen string
+	listen     string
+	dockerSock string
+	watch      []string
+	stuckAfter time.Duration
 }
 
 func main() {
@@ -48,7 +53,7 @@ func run(ctx context.Context, args []string, stderr io.Writer) error {
 		return fmt.Errorf("listen: %w", err)
 	}
 	log.Printf("factowatch: listening on http://%s", ln.Addr())
-	return serve(ctx, ln)
+	return serve(ctx, ln, handler(cfg))
 }
 
 func parseFlags(args []string, stderr io.Writer) (config, error) {
@@ -56,6 +61,12 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	fs := flag.NewFlagSet("factowatch", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.StringVar(&cfg.listen, "listen", "127.0.0.1:8080", "`address` to serve on")
+	fs.StringVar(&cfg.dockerSock, "docker-sock", "/var/run/docker.sock", "`path` of the Docker socket")
+	fs.Func("watch", "`name` of a container that is a factory (repeatable)", func(name string) error {
+		cfg.watch = append(cfg.watch, name)
+		return nil
+	})
+	fs.DurationVar(&cfg.stuckAfter, "stuck-after", 45*time.Minute, "`delay` before a busy factory is stuck")
 
 	switch err := fs.Parse(args); {
 	case errors.Is(err, flag.ErrHelp):
@@ -65,14 +76,28 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	case fs.NArg() > 0:
 		fmt.Fprintf(stderr, "unexpected argument: %q\n", fs.Arg(0))
 		return config{}, errUsage
+	case cfg.stuckAfter <= 0:
+		fmt.Fprintln(stderr, "--stuck-after must be positive")
+		return config{}, errUsage
 	}
 	return cfg, nil
 }
 
+// handler answers for the factories of the Docker daemon named by cfg.
+func handler(cfg config) http.Handler {
+	watcher := factory.Watcher{
+		Source:     docker.New(cfg.dockerSock),
+		Watch:      cfg.watch,
+		StuckAfter: cfg.stuckAfter,
+		Now:        time.Now,
+	}
+	return web.Handler(watcher.List)
+}
+
 // serve answers on ln until ctx is cancelled, then lets running requests finish.
-func serve(ctx context.Context, ln net.Listener) error {
+func serve(ctx context.Context, ln net.Listener, h http.Handler) error {
 	srv := &http.Server{
-		Handler:           web.Handler(),
+		Handler:           h,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      30 * time.Second,

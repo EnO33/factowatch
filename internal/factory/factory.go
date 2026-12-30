@@ -1,0 +1,95 @@
+// Package factory finds the factories among the containers and says what each is doing.
+package factory
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"time"
+
+	"github.com/EnO33/factowatch/internal/docker"
+	"github.com/EnO33/factowatch/internal/parser"
+)
+
+// The states that come from the container and the clock rather than from the log.
+const (
+	Stuck parser.State = "stuck"
+	Down  parser.State = "down"
+)
+
+// Source is what a Watcher reads. *docker.Client implements it.
+type Source interface {
+	Containers(ctx context.Context) ([]docker.Container, error)
+	Logs(ctx context.Context, id string) ([]string, error)
+}
+
+// Factory is one factory and its situation.
+type Factory struct {
+	Name      string `json:"name"`
+	Container string `json:"container"`
+	parser.Status
+}
+
+// Watcher discovers factories.
+type Watcher struct {
+	Source     Source
+	Watch      []string // names of containers that are factories whatever they log
+	StuckAfter time.Duration
+	Now        func() time.Time
+}
+
+// List returns the factories, in the order of the daemon.
+func (w Watcher) List(ctx context.Context) ([]Factory, error) {
+	containers, err := w.Source.Containers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	factories := []Factory{} // encodes as [] rather than null
+	for _, c := range containers {
+		if f, ok := w.inspect(ctx, c); ok {
+			factories = append(factories, f)
+		}
+	}
+	// Once the context is over every log fails: the list would be silently short.
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return factories, nil
+}
+
+// inspect reads one container and reports whether it is a factory.
+func (w Watcher) inspect(ctx context.Context, c docker.Container) (Factory, bool) {
+	lines, err := w.Source.Logs(ctx, c.ID)
+	status := parser.Orchestrator(lines)
+	marked := c.Labels["factowatch.enable"] == "true" || slices.Contains(w.Watch, c.Name)
+	if !marked && status.State == parser.Unknown {
+		// This also skips a container whose logs cannot be read, for instance
+		// because of its log driver: nothing says it is a factory.
+		return Factory{}, false
+	}
+	if err != nil {
+		status.LastError = err.Error()
+	}
+	switch {
+	case c.State != "running":
+		// The log does not tell when the container stopped: no step, no since.
+		status = parser.Status{State: Down, LastError: status.LastError}
+	case w.stuck(c, status):
+		status.State = Stuck
+	}
+	name := cmp.Or(c.Labels["factowatch.name"], c.Labels["com.docker.compose.project"], c.Name)
+	return Factory{Name: name, Container: c.Name, Status: status}, true
+}
+
+// stuck reports whether a factory has been busy for too long. The label of the
+// container overrides the delay; a value that is not a positive duration is ignored.
+func (w Watcher) stuck(c docker.Container, s parser.Status) bool {
+	if s.State != parser.Working && s.State != parser.Checking {
+		return false
+	}
+	after := w.StuckAfter
+	if d, err := time.ParseDuration(c.Labels["factowatch.stuck-after"]); err == nil && d > 0 {
+		after = d
+	}
+	return w.Now().Sub(s.Since) > after
+}
