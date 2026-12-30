@@ -1,0 +1,155 @@
+package docker
+
+import (
+	"context"
+	"encoding/binary"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// fakeDocker serves h on a unix socket, as the Engine does, and returns a client of it.
+func fakeDocker(t *testing.T, h http.HandlerFunc) *Client {
+	t.Helper()
+	// t.TempDir can exceed the length a socket path is limited to.
+	dir, err := os.MkdirTemp("", "fw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "docker.sock")
+	ln, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewUnstartedServer(h)
+	srv.Listener.Close()
+	srv.Listener = ln
+	srv.Start()
+	t.Cleanup(srv.Close)
+	return New(socket)
+}
+
+// reply answers every request with the same response.
+func reply(status int, contentType, body string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", contentType)
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, body)
+	}
+}
+
+// frame is one frame of a multiplexed stream.
+func frame(stream byte, payload string) string {
+	header := []byte{stream, 0, 0, 0, 0, 0, 0, 0}
+	binary.BigEndian.PutUint32(header[4:], uint32(len(payload)))
+	return string(header) + payload
+}
+
+func TestContainers(t *testing.T) {
+	client := fakeDocker(t, func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Method + " " + r.URL.String(); got != "GET /containers/json?all=1" {
+			t.Errorf("request %q", got)
+		}
+		_, _ = io.WriteString(w, `[
+			{"Id":"aaa","Names":["/web/db","/db"],"State":"running","Labels":{"factowatch.enable":"true"},"Image":"x"},
+			{"Id":"bbb","Names":[],"State":"exited","Labels":null}
+		]`)
+	})
+	got, err := client.Containers(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Container{
+		{ID: "aaa", Name: "db", State: "running", Labels: map[string]string{"factowatch.enable": "true"}},
+		{ID: "bbb", State: "exited"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+}
+
+func TestLogs(t *testing.T) {
+	const (
+		raw   = "application/vnd.docker.raw-stream"
+		muxed = "application/vnd.docker.multiplexed-stream"
+	)
+	tests := []struct {
+		name, contentType, body string
+		want                    []string
+	}{
+		{"no log", muxed, "", nil},
+		{"tty", raw, "one\r\ntwo\r\n", []string{"one\r", "two\r"}},
+		{"unfinished last line", raw, "one\ntwo", []string{"one", "two"}},
+		{"empty line", raw, "one\n\ntwo\n", []string{"one", "", "two"}},
+		{"multiplexed", muxed, frame(1, "out\n") + frame(2, "err\n"), []string{"out", "err"}},
+		{"a line split over frames", muxed, frame(1, "he") + frame(1, "llo\nbye\n"), []string{"hello", "bye"}},
+		{"a long frame", muxed, frame(1, strings.Repeat("x", 70000)+"\n"), []string{strings.Repeat("x", 70000)}},
+		{"a tty line that looks like a header", raw, frame(1, "a\n"), []string{strings.TrimSuffix(frame(1, "a\n"), "\n")}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := fakeDocker(t, func(w http.ResponseWriter, r *http.Request) {
+				if got := r.Method + " " + r.URL.String(); got != "GET /containers/a%2Fb%3F/logs?stderr=1&stdout=1&tail=500" {
+					t.Errorf("request %q", got)
+				}
+				reply(http.StatusOK, tt.contentType, tt.body)(w, r)
+			})
+			got, err := client.Logs(context.Background(), "a/b?")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestErrors(t *testing.T) {
+	const muxed = "application/vnd.docker.multiplexed-stream"
+	containers := func(c *Client) error { _, err := c.Containers(context.Background()); return err }
+	logs := func(c *Client) error { _, err := c.Logs(context.Background(), "aaa"); return err }
+	tests := []struct {
+		name    string
+		handler http.HandlerFunc
+		call    func(*Client) error
+		want    string
+	}{
+		{"daemon message", reply(404, "application/json", `{"message":"No such container: aaa"}`), logs,
+			"logs of aaa: 404 Not Found: No such container: aaa"},
+		{"status without a message", reply(500, "text/plain", "boom"), containers,
+			"list containers: 500 Internal Server Error"},
+		{"not JSON", reply(200, "application/json", "{"), containers, "list containers: unexpected end of JSON input"},
+		{"truncated header", reply(200, muxed, "\x01\x00\x00"), logs, "logs of aaa: unexpected EOF"},
+		{"truncated frame", reply(200, muxed, frame(1, "hello")[:10]), logs, "logs of aaa: unexpected EOF"},
+		{"header without its frame", reply(200, muxed, frame(1, "hello")[:8]), logs, "logs of aaa: unexpected EOF"},
+		{"error inside the stream", reply(200, muxed, frame(1, "a\n")+frame(3, "disk gone")), logs,
+			"logs of aaa: daemon: disk gone"},
+		{"answer too large", reply(200, "application/vnd.docker.raw-stream", strings.Repeat("x", maxBody+1)), logs,
+			"logs of aaa: answer larger than 16 MiB"},
+		{"frame too large", reply(200, muxed, "\x01\x00\x00\x00\xff\xff\xff\xff"), logs,
+			"logs of aaa: unexpected EOF"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.call(fakeDocker(t, tt.handler))
+			if err == nil || err.Error() != tt.want {
+				t.Errorf("got %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestNoDaemon(t *testing.T) {
+	_, err := New(filepath.Join(t.TempDir(), "none.sock")).Containers(context.Background())
+	if err == nil || !strings.HasPrefix(err.Error(), "list containers: ") {
+		t.Errorf("got %v", err)
+	}
+}
