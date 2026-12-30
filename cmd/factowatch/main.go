@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/EnO33/factowatch/internal/demo"
 	"github.com/EnO33/factowatch/internal/docker"
 	"github.com/EnO33/factowatch/internal/factory"
 	"github.com/EnO33/factowatch/internal/web"
@@ -28,6 +29,7 @@ type config struct {
 	dockerSock string
 	watch      []string
 	stuckAfter time.Duration
+	demo       bool
 }
 
 func main() {
@@ -67,6 +69,7 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 		return nil
 	})
 	fs.DurationVar(&cfg.stuckAfter, "stuck-after", 45*time.Minute, "`delay` before a busy factory is stuck")
+	fs.BoolVar(&cfg.demo, "demo", false, "show fake factories, without Docker")
 
 	switch err := fs.Parse(args); {
 	case errors.Is(err, flag.ErrHelp):
@@ -83,15 +86,23 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	return cfg, nil
 }
 
-// handler answers for the factories of the Docker daemon named by cfg.
+// handler answers for the factories of the Docker daemon named by cfg, or for
+// the fake ones of the demo.
 func handler(cfg config) http.Handler {
 	watcher := factory.Watcher{
-		Source:     docker.New(cfg.dockerSock),
+		Source:     source(cfg),
 		Watch:      cfg.watch,
 		StuckAfter: cfg.stuckAfter,
 		Now:        time.Now,
 	}
 	return web.Handler(watcher.List)
+}
+
+func source(cfg config) factory.Source {
+	if cfg.demo {
+		return demo.Source{Now: time.Now}
+	}
+	return docker.New(cfg.dockerSock)
 }
 
 // serve answers on ln until ctx is cancelled, then lets running requests finish.
