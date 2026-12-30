@@ -36,5 +36,5 @@ One item, one PR. Tick the box in the PR that completes it.
 - [x] **M21b Factory pause and resume in the panel.** Buttons presented before the container ones, confirmations, the page says so. Done when `--demo` pauses and resumes a factory from the page.
 - [x] **M22a Retry a blocked PR, server.** Comments, comment post, label swap, routes, demo state. Done when the posted body equals the typed text and an empty text is refused.
 - [x] **M22b Retry a blocked PR in the panel.** Comments view, decision field, confirmation. Done when `--demo` retries a pull request from the page, and a refresh keeps the typed text.
-- [ ] **M23 Deployment and docs.** Compose stays read only by default and documents the opt in, `.env.example`, README section with token rights and risks, screenshot of `--demo`. Done when a stranger can enable actions from the README alone.
+- [x] **M23 Deployment and docs.** Compose stays read only by default and documents the opt in, `.env.example`, README section with token rights and risks, screenshot of `--demo`. Done when a stranger can enable actions from the README alone.
 - [ ] **M24 Hardening.** Read the whole diff of M14 to M23 against this spec, fix gaps, add fuzz tests for the log parser and the frame decoder. Done when each rule of the protection section names its test in the PR.
