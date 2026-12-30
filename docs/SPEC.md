@@ -77,17 +77,23 @@ It disappears when a later line shows progress on the same target:
 An agent or step that only starts, `nothing to do` and resting after a failure do not clear it.
 
 ## Pipeline
-A card shows the steps `developer`, `reviewer`, `security`, `security-auditor`, `gates` and
-`merge`, in that order, and highlights the one the factory is at. Only the steps named in the lines
-read are shown, so a factory without an auditor has no `security-auditor` step.
+Every agent the lines name is a step. A card shows the known steps `developer`, `reviewer`,
+`security`, `security-auditor`, `gates` and `merge` in that order, any other agent before them, in
+order of first appearance, and highlights the one the factory is at. Only the steps named in the
+lines read are shown, so a factory without an auditor has no `security-auditor` step.
+
+A name is a lower case letter followed by at most 31 lower case letters, digits, `-` or `_`: any
+other text is not a step. At most 8 agents outside the known steps are shown, the first ones named.
+While the factory is at one more, nothing is highlighted.
 
 | Line | Step |
 |---|---|
-| `→`, `✓`, `✗` or `⚠` followed by `developer`, `reviewer`, `security` or `security-auditor` | that agent |
+| `→`, `✓`, `✗` or `⚠` followed by an agent | that agent |
 | `gates on PR #N` | gates |
 | `✓ PR #N merged`, `✗ merge of PR #N refused ...` | merge |
-| generic protocol with `step` set to one of the six | that step |
+| generic protocol with `step` set to a known step | that step |
 | generic protocol, `checking` with another or no `step` | gates |
+| generic protocol, `working`, `idle`, `waiting` or `failed` with another name as `step` | that agent |
 
 The highlight stays on the last step named, also once that step is over. An `idle` factory runs
 nothing: that step is then only marked, by its edge, and not highlighted. A card does not write the
@@ -95,9 +101,8 @@ step again under the pipeline when it is the highlighted or marked one. The high
 go away on
 `starting`, `nothing to do`, `the factory is idle`, `the factory is waiting for the board` (unless
 the factory already is `waiting`, for the two idle messages), on a pause and on a mission for
-another agent. In the generic
-protocol it goes away on a `step` outside the six, on `paused` and on an `idle` that does not end
-a run. A `down` factory shows no pipeline.
+an agent whose name is not a step. In the generic protocol it goes away on a `step` that is not a
+name, on `paused` without a known step and on an `idle` that does not end a run. A `down` factory shows no pipeline.
 
 ## Links
 The repository is the `R` of the last `starting (repo=R, wip=N)` line read, kept only when it has

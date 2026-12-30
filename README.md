@@ -66,8 +66,8 @@ duration and last error. The error shows its age and disappears once its pull re
 progresses ([rules](docs/SPEC.md#errors-and-warnings)). Stuck, failed and waiting factories
 come first. Above the cards, the page counts the factories in each state. The title of the
 browser tab and its icon tell when factories are stuck or failed. A card also shows the steps of
-the pipeline (developer, reviewer, security, security-auditor, gates, merge) that its log has named, with the current
-one highlighted, or only marked when the factory is idle ([rules](docs/SPEC.md#pipeline)).
+the pipeline its log has named: any agent, then developer, reviewer, security, security-auditor,
+gates and merge, with the current one highlighted, or only marked when the factory is idle ([rules](docs/SPEC.md#pipeline)).
 The page is compact; the `Large` box gives larger sizes for a wall screen and the browser
 remembers it ([sizes](docs/SPEC.md#sizes)). It refreshes every 5 s and follows the light or
 dark setting of the browser. When the orchestrator log has said its repository, the `#N` of pull requests and issues on a card
@@ -116,8 +116,10 @@ echo '::factowatch:: {"state":"idle","detail":"build finished"}'
 ```
 
 `state` is `working`, `checking`, `idle`, `waiting` (needs you), `paused` or `failed`; `step`
-and `detail` are optional. A `step` of `developer`, `reviewer`, `security`, `security-auditor`, `gates` or `merge`
-shows on the pipeline of the card. These lines must reach the log of the container, so run them
+and `detail` are optional. A `step` that is a name, such as `build` or `reviewer`
+(a lower case letter, then lower case letters, digits, `-` or `_`), shows on the pipeline of the
+card. For a name outside the known steps there are two exceptions: on `checking` it shows as
+`gates`, and on `paused` it does not show ([rules](docs/SPEC.md#pipeline)). These lines must reach the log of the container, so run them
 as its main process or one it starts. A container that has exited shows as `down`.
 
 ## Status
@@ -144,6 +146,7 @@ as its main process or one it starts. A container that has exited shows as `down
 - [x] M15b Logs in the panel
 - [x] M15a Audit step
 - [x] M15b Panel layout
+- [x] M15c Dynamic agents
 - [ ] M16 Timeline
 - [ ] M17 Notifications and links
 - [ ] M18 Write protection

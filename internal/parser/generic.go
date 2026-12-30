@@ -44,12 +44,15 @@ func generic(line string, at time.Time, prev State, step string) (event, bool) {
 	}
 	// A step of the pipeline is named by step, or is the gates when checking.
 	// Without a step the factory stays where it was, unless it rests or pauses.
+	// The step of a pause is its cause, not an agent.
 	var stage string
 	switch {
 	case slices.Contains(pipeline, said.Step):
 		stage = said.Step
 	case said.State == Checking:
 		stage = "gates"
+	case said.State != Paused:
+		stage = agentName.FindString(said.Step)
 	}
 	return event{
 		stage:    stage,

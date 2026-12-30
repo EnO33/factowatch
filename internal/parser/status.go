@@ -4,6 +4,7 @@ package parser
 import (
 	"cmp"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -49,8 +50,15 @@ type Line struct {
 // pullRequest finds the target a line names.
 var pullRequest = regexp.MustCompile(`PR #\d+`)
 
-// pipeline is the steps a change goes through, in their order.
+// pipeline is the known steps a change goes through, in their order. Any other
+// agent comes before them.
 var pipeline = []string{"developer", "reviewer", "security", "security-auditor", "gates", "merge"}
+
+// agentName is what an agent may be called to be a step: a log is untrusted.
+var agentName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
+
+// maxAgents is how many agents outside the known steps a pipeline holds.
+const maxAgents = 8
 
 // roadmap is the target of a mission that names no pull request.
 const roadmap = "roadmap"
@@ -75,7 +83,8 @@ func Parse(lines []Line) Status {
 	current, failing := roadmap, ""
 	var step string // the step of the work
 	var stage, repo string
-	named := map[string]bool{} // the steps of the pipeline the log has named
+	var agents []string        // those outside the known steps, in order of appearance
+	named := map[string]bool{} // the known steps the log has named
 	for _, line := range lines {
 		text := strings.TrimSuffix(line.Text, "\r")
 		next, ok := generic(text, line.At, status.State, step)
@@ -96,9 +105,17 @@ func Parse(lines []Line) Status {
 			failing, next.LastErrorAt = target, next.Since
 		}
 		switch {
-		case next.stage != "":
+		case next.stage == "":
+			if next.leaves {
+				stage = ""
+			}
+		case slices.Contains(pipeline, next.stage):
 			stage, named[next.stage] = next.stage, true
-		case next.leaves:
+		case slices.Contains(agents, next.stage):
+			stage = next.stage
+		case len(agents) < maxAgents:
+			stage, agents = next.stage, append(agents, next.stage)
+		default: // one agent too many: the factory is at no step shown
 			stage = ""
 		}
 		if next.starts {
@@ -106,7 +123,7 @@ func Parse(lines []Line) Status {
 		}
 		status = enter(status, next.Status)
 	}
-	status.Stage, status.Repo = stage, repo
+	status.Stage, status.Repo, status.Pipeline = stage, repo, agents
 	for _, s := range pipeline {
 		if named[s] {
 			status.Pipeline = append(status.Pipeline, s)
