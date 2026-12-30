@@ -310,3 +310,37 @@ func TestPanelHidesNoCard(t *testing.T) {
 		}
 	}
 }
+
+// No script runs here, so this reads the sources: under the header of the card,
+// the panel shows the timeline of its factory as a bar, a list and totals.
+func TestPanelShowsTheTimeline(t *testing.T) {
+	page := get(t, "localhost", "/").Body.String()
+	header := strings.Index(page, `id="panel-body"`)
+	timeline := strings.Index(page, `<section id="timeline"`)
+	if header < 0 || timeline < header || strings.Index(page, `<section id="logs"`) < timeline {
+		t.Error("the timeline is not between the header of the card and the log")
+	}
+	tests := []struct{ path, holds string }{
+		// The bar repeats the list, which says everything in words.
+		{"/", `<div id="bar" aria-hidden="true"></div>`},
+		{"/", `<ol id="segments" tabindex="0" aria-label="Segments, newest first"></ol>`},
+		{"/", `<dl id="totals"></dl>`},
+		{"/app.js", "fetch(`api/factories/${encodeURIComponent(id)}/timeline`"},
+		{"/app.js", "did.workingSeconds"},
+		{"/app.js", "did.waitingSeconds"},
+		{"/app.js", "did.merged"},
+		{"/app.js", "did.sentBack"},
+		// A segment whose end the log does not say is given no time.
+		{"/app.js", "const end = segment.end ? Date.parse(segment.end) : last && running ? now : null;"},
+		// The answer for a factory the panel has left is dropped.
+		{"/app.js", "if (timeline.dataset.factory !== id) return;"},
+		// A refresh keeps the reader where they were in the list.
+		{"/app.js", "past.scrollTop = same.offsetTop - offset;"},
+		{"/style.css", "#segments {"},
+	}
+	for _, tt := range tests {
+		if !strings.Contains(get(t, "localhost", tt.path).Body.String(), tt.holds) {
+			t.Errorf("%s does not hold %q", tt.path, tt.holds)
+		}
+	}
+}
